@@ -42,3 +42,7 @@ env/
 *.bag
 *.db3
 *.mcap
+
+# Dependências externas (clonar conforme projeto_final/README.md)
+/aws-robomaker-small-warehouse-world/
+/warehouse_task_challenge/
