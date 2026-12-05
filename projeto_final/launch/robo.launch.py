@@ -1,56 +1,51 @@
-"""
-Insere o robô my_robot na arena do desafio, que já deve estar aberta.
-
-Este launch NÃO abre o Gazebo: quem abre é o arena.launch.py do pacote
-warehouse_task_challenge, em outro terminal. Aqui só entram o robô, os
-controladores das rodas e o repasse do /cmd_vel.
-"""
+# Insere o robô my_robot na arena do desafio, que já deve estar aberta.
+#
+# Este launch NÃO abre o Gazebo: quem abre é o arena.launch.py do pacote
+# warehouse_task_challenge, em outro terminal. Aqui entram o robô, os
+# controladores das rodas, o repasse do /cmd_vel e a localização.
+#
+# Escolha da issue 02: não existe mais a TF estática world -> odom (ela dizia
+# que as rodas nunca erram). A árvore agora é map -> odom -> chassis, com os
+# dois EKFs do localizacao.launch.py. Com localizacao:=false o robô volta ao
+# modo antigo: só as rodas publicam odom -> chassis e não há map.
 
 import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, OpaqueFunction, RegisterEventHandler
-from launch.conditions import IfCondition
+from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
+                            RegisterEventHandler)
 from launch.event_handlers import OnProcessExit
+from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 import xacro
 
 
+# Monta o robô com os argumentos já resolvidos e devolve os nós.
 def _inserir_robo(context):
     pkg_share = get_package_share_directory('projeto_final')
     model_xacro = os.path.join(pkg_share, 'models', 'my_robot', 'model.urdf.xacro')
     arg = {nome: LaunchConfiguration(nome).perform(context) for nome in (
-        'robot_name', 'x', 'y', 'yaw', 'escala_ruido', 'ruido_lidar', 'odom_tf_rodas')}
+        'robot_name', 'x', 'y', 'yaw', 'escala_ruido', 'ruido_lidar', 'localizacao')}
+    com_localizacao = arg['localizacao'].lower() in ('true', '1')
 
+    # Com a localização ligada, quem publica odom -> chassis é o ekf_local, não as rodas.
     robot_description = xacro.process_file(
         model_xacro,
-        mappings={nome: arg[nome]
-                  for nome in ('escala_ruido', 'ruido_lidar', 'odom_tf_rodas')}).toxml()
+        mappings={
+            'escala_ruido': arg['escala_ruido'],
+            'ruido_lidar': arg['ruido_lidar'],
+            'odom_tf_rodas': 'false' if com_localizacao else 'true',
+        }).toxml()
 
+    # Publica as TFs fixas do robô (chassis -> rodas, sensores).
     robot_state_publisher = Node(
         package='robot_state_publisher',
         executable='robot_state_publisher',
         output='screen',
         parameters=[{'robot_description': robot_description,
                      'use_sim_time': True}],
-    )
-
-    # TF estática world -> odom: o odom começa na pose em que o robô nasce.
-    # Quando houver localização (map -> odom), usar publicar_world_odom:=false,
-    # porque um frame só pode ter um pai.
-    tf_world_odom = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='world_para_odom',
-        output='screen',
-        arguments=[
-            '--x', arg['x'], '--y', arg['y'], '--z', '0',
-            '--roll', '0', '--pitch', '0', '--yaw', arg['yaw'],
-            '--frame-id', 'world', '--child-frame-id', 'odom',
-        ],
-        condition=IfCondition(LaunchConfiguration('publicar_world_odom')),
     )
 
     # O nome da entidade tem que ser o mesmo robot_name passado para a arena:
@@ -74,6 +69,7 @@ def _inserir_robo(context):
     start_controllers = RegisterEventHandler(
         OnProcessExit(target_action=spawn_entity, on_exit=controladores))
 
+    # Repassa /cmd_vel para o diff_drive_controller.
     cmd_vel_relay = Node(
         package='projeto_final',
         executable='cmd_vel_relay',
@@ -81,21 +77,29 @@ def _inserir_robo(context):
         parameters=[{'use_sim_time': True}],
     )
 
-    return [
-        robot_state_publisher,
-        tf_world_odom,
-        spawn_entity,
-        start_controllers,
-        cmd_vel_relay,
-    ]
+    acoes = [robot_state_publisher, spawn_entity, start_controllers, cmd_vel_relay]
+
+    # Localização (IMU, GPS e os dois EKFs), com o mesmo ruído do robô.
+    if com_localizacao:
+        acoes.append(IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(pkg_share, 'launch', 'localizacao.launch.py')),
+            launch_arguments={
+                'escala_ruido': arg['escala_ruido'],
+                'ekf_global': LaunchConfiguration('ekf_global').perform(context),
+            }.items(),
+        ))
+    return acoes
 
 
+# Declara os argumentos do launch e chama a montagem do robô.
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument(
             'robot_name', default_value='my_robot',
             description='Nome do modelo no Gazebo (igual ao robot_name da arena)'),
-        # A estação HOME do desafio fica em (0, 0).
+        # A estação HOME do desafio fica em (0, 0). Nascer ali com yaw 0 deixa o
+        # odom alinhado com o world no começo.
         DeclareLaunchArgument('x', default_value='0.0', description='Posição inicial x (m)'),
         DeclareLaunchArgument('y', default_value='0.0', description='Posição inicial y (m)'),
         DeclareLaunchArgument(
@@ -107,10 +111,10 @@ def generate_launch_description():
             'ruido_lidar', default_value='0.03',
             description='Desvio-padrão do lidar em metros (também multiplicado por escala_ruido)'),
         DeclareLaunchArgument(
-            'publicar_world_odom', default_value='true',
-            description='Publica a TF estática world -> odom (use false com localização)'),
+            'localizacao', default_value='true',
+            description='Liga os EKFs (map -> odom -> chassis); false = só rodas, sem map'),
         DeclareLaunchArgument(
-            'odom_tf_rodas', default_value='true',
-            description='O diff_drive_controller publica a TF odom -> chassis'),
+            'ekf_global', default_value='true',
+            description='Liga o EKF global com GPS (map -> odom); false para mapear com SLAM'),
         OpaqueFunction(function=_inserir_robo),
     ])

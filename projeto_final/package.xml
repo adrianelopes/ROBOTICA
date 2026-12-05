@@ -11,6 +11,7 @@
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_pep257</test_depend>
   <test_depend>python3-pytest</test_depend>
+  <test_depend>python3-yaml</test_depend>
 
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
@@ -29,6 +30,11 @@
   <exec_depend>ros2controlcli</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
+  <!-- localização (issue 02): EKFs, sensores e pose verdadeira para medir o erro -->
+  <exec_depend>robot_localization</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>gazebo_msgs</exec_depend>
   <!-- arena, estações e avaliador (clonado do repositório do professor) -->
   <exec_depend>warehouse_task_challenge</exec_depend>
   <!-- dirigir o robô na mão para testar -->
