@@ -12,6 +12,7 @@
 
 import csv
 import math
+import os
 
 from gazebo_msgs.msg import ModelStates
 from nav_msgs.msg import Odometry
@@ -66,6 +67,10 @@ class ErroPose(Node):
 
         self.csv = None
         if arquivo:
+            # Cria a pasta do CSV se ela ainda não existir (ex.: resultados/erro.csv).
+            pasta = os.path.dirname(arquivo)
+            if pasta:
+                os.makedirs(pasta, exist_ok=True)
             self.csv_arquivo = open(arquivo, 'w', newline='', encoding='utf-8')
             self.csv = csv.writer(self.csv_arquivo)
             self.csv.writerow(['t', 'x_real', 'y_real'] + [f'erro_{f}' for f in FONTES])
