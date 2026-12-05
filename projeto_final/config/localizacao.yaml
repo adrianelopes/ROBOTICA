@@ -1,0 +1,29 @@
+# Parâmetros dos nós que preparam os sensores para os EKFs (issue 02).
+#
+# Escolha: valores em arquivo (e não espalhados no launch) para a equipe ajustar num lugar só. O escala_ruido vem do launch, igual ao do xacro.
+
+# IMU: soma ruído na orientação e republica em /imu/data.
+imu_orientacao:
+  ros__parameters:
+    use_sim_time: true
+    topico_entrada: /imu/data_bruto
+    topico_saida: /imu/data
+    desvio_orientacao: [0.005, 0.005, 0.01]   # roll, pitch, yaw (rad), antes da escala
+    desvio_gyro: 0.01                         # rad/s, igual ao do sensores.xacro
+
+# GPS: (lat, lon) -> (x, y) no map, com origem fixa no (0, 0) do mundo.
+gps_pose:
+  ros__parameters:
+    use_sim_time: true
+    topico_entrada: /gps/fix
+    topico_saida: /gps/pose
+    frame_id: map
+    origem_lat: 0.0          # o galpão não tem <spherical_coordinates>: o Gazebo usa 0, 0
+    origem_lon: 0.0
+    origem_alt: 0.0
+    # Sem <spherical_coordinates> o heading do Gazebo fica 0 e um bug do Gazebo
+    # Classic gira o GPS em 180 graus (leste = -x, norte = -y). Medido na arena.
+    rotacao_enu_deg: 180.0
+    antena_x: -0.12          # posição do gps_link no chassis (sensores.xacro)
+    antena_y: 0.0
+    desvio_horizontal: 0.1   # só se o GPS não mandar a covariância

@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <robot name="my_robot" xmlns:xacro="http://www.ros.org/wiki/xacro">
-  <!-- false: o diff_drive_controller não publica a TF odom -> chassis (usado no SLAM) -->
+  <!-- false: o diff_drive_controller não publica a TF odom -> chassis (quem publica é o ekf_local) -->
   <xacro:arg name="odom_tf_rodas" default="true"/>
   <link name="chassis">
     <inertial>
@@ -150,7 +150,7 @@
   <gazebo>
     <plugin filename="libgazebo_ros2_control.so" name="gazebo_ros2_control">
       <parameters>$(find projeto_final)/config/controllers.yaml</parameters>
-      <!-- SLAM (05_02): a TF odom -> chassis vem do nó odometria_slam, não das rodas -->
+      <!-- Com a localização ligada, a TF odom -> chassis vem do ekf_local, não das rodas -->
       <xacro:unless value="$(arg odom_tf_rodas)">
         <parameters>$(find projeto_final)/config/controllers_sem_tf_odom.yaml</parameters>
       </xacro:unless>

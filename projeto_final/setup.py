@@ -23,7 +23,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob('launch/*.launch.py')),
         (os.path.join('share', package_name, 'config'), glob('config/*')),
-    ] + package_files('models'),
+    ] + package_files('models') + package_files('maps'),
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='Fernanda, Renan, Adriane',
@@ -38,6 +38,10 @@ setup(
     entry_points={
         'console_scripts': [
             'cmd_vel_relay = projeto_final.cmd_vel_relay:main',
+            'imu_orientacao = projeto_final.imu_orientacao:main',
+            'gps_pose = projeto_final.gps_pose:main',
+            'erro_pose = projeto_final.erro_pose:main',
+            'percurso_teste = projeto_final.percurso_teste:main',
         ],
     },
 )
