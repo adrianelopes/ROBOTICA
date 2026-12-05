@@ -128,18 +128,36 @@ def test_mapa_salvo_no_pacote():
     assert info['resolution'] == 0.05
 
 
-# Mapa alinhado ao world: toda estação cai numa área livre do tamanho do robô.
-def test_estacoes_livres_no_mapa():
+# Abre o mapa salvo com as funções do conferir_mapa.
+def _mapa():
     import sys
     sys.path.insert(0, str(RAIZ))
-    from projeto_final.conferir_mapa import (area_livre, carregar_mapa, mundo_para_pixel,
-                                             RAIO_ROBO)
-    mapa, resolucao, origem = carregar_mapa(str(RAIZ / 'maps' / 'galpao.yaml'))
-    bloqueadas = []
-    for nome, (x, y) in ESTACOES.items():
-        coluna, linha = mundo_para_pixel(x, y, resolucao, origem, mapa.size[1])
-        if not area_livre(mapa, coluna, linha, resolucao, RAIO_ROBO):
-            bloqueadas.append(nome)
+    from projeto_final import conferir_mapa
+    return conferir_mapa, conferir_mapa.carregar_mapa(str(RAIZ / 'maps' / 'galpao.yaml'))
+
+
+# Mapa alinhado ao world: os painéis das estantes caem onde o mundo diz.
+def test_mapa_alinhado_ao_world():
+    conferir_mapa, (mapa, resolucao, origem) = _mapa()
+    alinhado, paineis, vaos, _ = conferir_mapa.conferir_alinhamento(mapa, resolucao, origem)
+    assert alinhado, f'Mapa desalinhado: painéis {paineis:.0%}, vãos {vaos:.0%}'
+
+
+# A conferência pega um mapa deslocado 0,3 m para qualquer lado.
+def test_conferencia_pega_mapa_deslocado():
+    conferir_mapa, (mapa, resolucao, origem) = _mapa()
+    for dx, dy in ((0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)):
+        deslocada = [origem[0] + dx, origem[1] + dy]
+        assert not conferir_mapa.conferir_alinhamento(mapa, resolucao, deslocada)[0], (
+            f'deslocamento ({dx}, {dy}) não foi detectado')
+
+
+# O robô consegue parar em cada estação: as do piso aberto caem em área livre e
+# as que ficam embaixo das estantes têm um lugar livre a até 0,65 m (tolerância do desafio).
+def test_estacoes_livres_no_mapa():
+    conferir_mapa, (mapa, resolucao, origem) = _mapa()
+    bloqueadas = [nome for nome, (x, y) in ESTACOES.items()
+                  if not conferir_mapa.conferir_estacao(mapa, resolucao, origem, nome, x, y)[0]]
     assert not bloqueadas, f'Estações fora da área livre do mapa: {bloqueadas}'
 
 
