@@ -110,7 +110,7 @@ Com a arena e o robô abertos (terminais 1 e 2), em dois terminais:
 
 ```bash
 # Terminal 3: mede o erro (Ctrl+C mostra o resumo)
-ros2 run projeto_final erro_pose --ros-args -p use_sim_time:=true -p arquivo_csv:=erro.csv
+ros2 run projeto_final erro_pose --ros-args -p use_sim_time:=true -p arquivo_csv:=resultados/erro.csv
 # Terminal 4: dá duas voltas HOME -> PACK_A -> PACK_B -> PACK_A -> AUDIT -> HOME
 ros2 run projeto_final percurso_teste --ros-args -p voltas:=2
 ```
