@@ -5,6 +5,8 @@ from setuptools import find_packages, setup
 package_name = 'projeto_final'
 
 
+# Instala uma pasta inteira (com subpastas) em share/projeto_final, mantendo a estrutura.
+# Usada para models/ (robô) e maps/ (mapa do galpão).
 def package_files(directory):
     return [
         (os.path.join('share', package_name, path),
@@ -42,6 +44,7 @@ setup(
             'gps_pose = projeto_final.gps_pose:main',
             'erro_pose = projeto_final.erro_pose:main',
             'percurso_teste = projeto_final.percurso_teste:main',
+            'conferir_mapa = projeto_final.conferir_mapa:main',
         ],
     },
 )

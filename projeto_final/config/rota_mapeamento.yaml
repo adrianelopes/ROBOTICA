@@ -1,0 +1,57 @@
+# Rota que o percurso_teste segue para mapear o galpão (issue 03).
+#
+# Escolha: rota automática em vez de teleop, para qualquer pessoa da equipe
+# gerar o mesmo mapa. O motorista usa a pose verdadeira só para decidir por
+# onde andar; quem monta o mapa é o SLAM, com o lidar e o odom.
+# Cuidados da rota:
+# - o lidar só vê 180 graus à frente, então os corredores são percorridos nos
+#   dois sentidos para enxergar todas as paredes;
+# - a rota volta a lugares já vistos (HOME), para o SLAM fechar o laço e
+#   corrigir a deriva;
+# - fica em x <= 1,8 m: mais à direita estão as estantes, que o lidar vê só
+#   pelos painéis (6 cm de espessura, nas pontas e no meio de cada estante), e o
+#   robô poderia bater nelas;
+# - exceção: entra até x = 3,3 m nos corredores ENTRE as estantes. RACK_B,
+#   RACK_C e RACK_D ficam embaixo das estantes, 0,42 m atrás do painel oeste
+#   (x = 2,8 m); visto de x = 1,8 m, esse painel faz sombra sobre as estações e
+#   elas ficam "desconhecidas" no mapa. De dentro do corredor o lidar enxerga
+#   embaixo da estante. Os corredores (y entre as estantes, todas em x = 4,73 m
+#   com 0,88 m de largura) têm cerca de 1 m; o robô entra pelo centro, gira e
+#   volta, sem chegar ao painel do meio (x = 4,7 m);
+# - o corredor da esquerda é em x = -3,9 m: da parede esquerda saem trechos de
+#   parede até x = -4,55 m (em y = -5,6, -1 e 3,2). Em x = -4,8 o robô ficou
+#   preso num deles no primeiro teste.
+# Pontos (x, y) no frame do mundo, em metros.
+
+percurso_teste:
+  ros__parameters:
+    use_sim_time: true
+    voltas: 1
+    velocidade_max: 0.35      # m/s: mais devagar que no teste, para o SLAM casar bem as varreduras
+    giro_max: 0.8             # rad/s
+    tempo_max_ponto: 90.0     # s: se travar num ponto, desiste dele e segue
+    pontos: [
+       1.8,  1.0,     # sobe para a frente das estantes
+       1.8, -0.33,    # corredor entre ShelfE_01_001 e ShelfD_01_001: vê o RACK_B
+       3.3, -0.33,
+       1.8, -0.33,
+       1.8, -5.79,    # corredor entre ShelfE_01_002 e ShelfD_01_003: vê o RACK_C
+       3.3, -5.79,
+       1.8, -5.79,
+       1.8, -7.71,    # corredor entre ShelfD_01_003 e ShelfE_01_003: RACK_C e RACK_D
+       3.3, -7.71,
+       1.8, -7.71,
+       1.8, -9.0,     # desce o corredor das estantes até o fundo
+       0.6, -9.0,
+       0.6, -5.3,
+      -3.9, -5.3,     # atravessa para o lado esquerdo
+      -3.9, -9.3,     # canto inferior esquerdo
+      -3.9,  9.3,     # sobe todo o corredor da esquerda
+      -3.2,  7.0,
+       1.2,  7.0,     # atravessa a parte de cima, entre os blocos
+       1.2,  1.5,     # desce pelo meio
+       0.0,  0.0,     # volta a HOME: fecha o laço
+      -3.0, -2.5,     # passa de novo pela área das estações
+       0.0, -3.0,
+       0.0,  0.0,     # termina em HOME
+    ]
