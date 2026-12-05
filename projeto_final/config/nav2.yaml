@@ -1,0 +1,326 @@
+# Parâmetros do Nav2 para o my_robot no galpão (issue 04).
+#
+# Base: nav2_bringup/params/nav2_params.yaml do Humble. Os valores marcados
+# com "<- ajustado" mudaram em relação ao original.
+#
+# Escolhas:
+# - Sem AMCL: a localização vem dos EKFs da issue 02 (map -> odom -> chassis).
+#   O navegacao.launch.py sobe só o map_server e a parte de navegação.
+# - Controlador DWB (padrão do Humble). MPPI fica como alternativa na issue 05.
+# - Lidar só vê 180 graus à frente: ré só curta e lenta (até 0,10 m/s), e o
+#   crítico PreferForward faz o DWB usá-la só quando andar para frente ou girar
+#   está ruim (no vão estreito das estantes, recuar uns centímetros antes de
+#   girar evita raspar o canto no painel e travar). A recuperação "dar ré" da
+#   árvore (config/bt_navegacao.xml) foi encurtada para 0,10 m.
+# - Chegada com 0,25 m. O objetivo pode estar deslocado até 0,20 m da estação
+#   (ponto de aproximação, aproximacao.py) e o erro máximo medido do EKF foi
+#   0,17 m: pior caso 0,62 m, abaixo dos 0,65 m do avaliador (arrival_tolerance).
+#   A orientação final não vale ponto, então qualquer ângulo serve.
+# - Robô retangular: o DWB usa o crítico ObstacleFootprint, que confere o
+#   retângulo inteiro. O BaseObstacle do original só confere o centro (robô
+#   circular) e deixou a frente bater num painel de estante no primeiro teste.
+#   Escala 0,3 (0,02 no original): perto de obstáculo pesa na escolha. Com 0,02 o
+#   robô girava raspando no painel até o canto encostar, e aí travava (toda
+#   trajetória já começava "em colisão"); com 1,0 ele não entrava nos vãos
+#   estreitos entre as estantes (ficar parado saía mais barato).
+# - Costmap local só com o lidar (sem o mapa): o mapa nele vem posicionado pela
+#   estimativa do EKF (erro de até ~0,17 m) e somava com o painel visto pelo
+#   lidar, "engordando" o painel para 0,25 m. O que o lidar viu ao se aproximar
+#   continua marcado mesmo depois de ficar atrás do robô.
+#
+# Footprint do my_robot (do URDF): corpo de 0,40 x 0,20 m, rodas em y = +-0,13
+# com 5 cm de largura (até +-0,155) e câmera na frente (x = 0,205).
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: True
+    global_frame: map
+    robot_base_frame: chassis              # <- ajustado: link base do my_robot
+    odom_topic: /odometry/filtered         # <- ajustado: odometria do ekf_local
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    # O caminho completo da árvore (config/bt_navegacao.xml) é posto pelo navegacao.launch.py.
+    default_nav_to_pose_bt_xml: ""
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_smooth_path_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_assisted_teleop_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_drive_on_heading_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_globally_updated_goal_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_truncate_path_action_bt_node
+      - nav2_truncate_path_local_action_bt_node
+      - nav2_goal_updater_node_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_path_expiring_timer_condition
+      - nav2_distance_traveled_condition_bt_node
+      - nav2_single_trigger_bt_node
+      - nav2_goal_updated_controller_bt_node
+      - nav2_is_battery_low_condition_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+      - nav2_controller_cancel_bt_node
+      - nav2_path_longer_on_approach_bt_node
+      - nav2_wait_cancel_bt_node
+      - nav2_spin_cancel_bt_node
+      - nav2_back_up_cancel_bt_node
+      - nav2_assisted_teleop_cancel_bt_node
+      - nav2_drive_on_heading_cancel_bt_node
+      - nav2_is_battery_charging_condition_bt_node
+
+bt_navigator_navigate_through_poses_rclcpp_node:
+  ros__parameters:
+    use_sim_time: True
+
+bt_navigator_navigate_to_pose_rclcpp_node:
+  ros__parameters:
+    use_sim_time: True
+
+controller_server:
+  ros__parameters:
+    use_sim_time: True
+    controller_frequency: 20.0
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.3
+    progress_checker_plugin: "progress_checker"
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+    # Se o robô não andar 0,5 m em 10 s, a árvore entra na recuperação.
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 10.0
+    general_goal_checker:
+      stateful: True
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25     # + 0,20 (aproximação) + 0,17 (EKF) = 0,62 < 0,65 m
+      yaw_goal_tolerance: 3.15    # <- ajustado: qualquer orientação serve (pi)
+    FollowPath:
+      plugin: "dwb_core::DWBLocalPlanner"
+      debug_trajectory_details: True
+      min_vel_x: -0.10            # <- ajustado (0,0): ré curta e lenta, o lidar não vê atrás
+      min_vel_y: 0.0
+      max_vel_x: 0.5              # <- ajustado (0,26 no original)
+      max_vel_y: 0.0
+      max_vel_theta: 1.0
+      min_speed_xy: 0.0
+      max_speed_xy: 0.5           # <- ajustado
+      min_speed_theta: 0.0
+      acc_lim_x: 1.0              # <- ajustado: acelerações suaves ajudam o EKF
+      acc_lim_y: 0.0
+      acc_lim_theta: 2.0          # <- ajustado
+      decel_lim_x: -1.0           # <- ajustado
+      decel_lim_y: 0.0
+      decel_lim_theta: -2.0       # <- ajustado
+      vx_samples: 20
+      vy_samples: 5
+      vtheta_samples: 20
+      sim_time: 1.7
+      linear_granularity: 0.05
+      angular_granularity: 0.025
+      transform_tolerance: 0.2
+      xy_goal_tolerance: 0.25     # igual ao goal checker
+      trans_stopped_velocity: 0.25
+      short_circuit_trajectory_evaluation: True
+      stateful: True
+      # <- ajustado: ObstacleFootprint no lugar de BaseObstacle (confere o retângulo
+      # inteiro do robô em cada ponto da trajetória, não só o centro).
+      # <- ajustado: PreferForward penaliza a ré (e girar parado), para ela ser exceção.
+      critics: ["RotateToGoal", "Oscillation", "ObstacleFootprint", "GoalAlign", "PathAlign",
+                "PathDist", "GoalDist", "PreferForward"]
+      PreferForward.scale: 5.0
+      PreferForward.theta_scale: 0.0   # <- ajustado (10): penaliza só a ré, não o giro parado
+      ObstacleFootprint.scale: 0.3   # <- ajustado (0,02): manter distância de obstáculos
+      PathAlign.scale: 32.0
+      PathAlign.forward_point_distance: 0.1
+      GoalAlign.scale: 24.0
+      GoalAlign.forward_point_distance: 0.1
+      PathDist.scale: 32.0
+      GoalDist.scale: 24.0
+      RotateToGoal.scale: 32.0
+      RotateToGoal.slowing_factor: 5.0
+      RotateToGoal.lookahead_time: -1.0
+
+# Costmap local: janela que anda com o robô, com o que o lidar viu.
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: chassis   # <- ajustado
+      use_sim_time: True
+      rolling_window: true
+      width: 4                    # <- ajustado: 4 x 4 m (3 x 3 no original)
+      height: 4
+      resolution: 0.05
+      # <- ajustado: retângulo do my_robot no lugar do círculo (robot_radius)
+      footprint: "[[0.21, 0.16], [0.21, -0.16], [-0.21, -0.16], [-0.21, 0.16]]"
+      footprint_padding: 0.02
+      # <- ajustado: lidar 2D (obstacle_layer no lugar do voxel_layer). Sem o mapa aqui:
+      # ele viria deslocado pelo erro do EKF e engordaria os painéis (ver no topo).
+      plugins: ["obstacle_layer", "inflation_layer"]
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: True          # o raio do lidar apaga o que saiu da frente
+          marking: True
+          data_type: "LaserScan"
+          raytrace_max_range: 5.0   # <- ajustado: lidar alcança 10 m
+          raytrace_min_range: 0.0
+          obstacle_max_range: 4.0   # <- ajustado
+          obstacle_min_range: 0.0
+      # <- ajustado (3,0 e 0,55): custo cai rápido ao se afastar do obstáculo. Com o
+      # decaimento lento, o vão das estantes inteiro ficava com custo quase máximo e o
+      # DWB não distinguia as trajetórias (ficava indo e voltando).
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 8.0
+        inflation_radius: 0.45
+      always_send_full_costmap: True
+
+# Costmap global: mapa de navegação + lidar, para planejar o caminho inteiro.
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: chassis   # <- ajustado
+      use_sim_time: True
+      footprint: "[[0.21, 0.16], [0.21, -0.16], [-0.21, -0.16], [-0.21, 0.16]]"
+      footprint_padding: 0.02
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+          raytrace_max_range: 6.0   # <- ajustado
+          raytrace_min_range: 0.0
+          obstacle_max_range: 5.0   # <- ajustado
+          obstacle_min_range: 0.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.55
+      always_send_full_costmap: True
+
+# O caminho do mapa (maps/galpao_nav.yaml) é posto pelo navegacao.launch.py.
+map_server:
+  ros__parameters:
+    use_sim_time: True
+    yaml_filename: ""
+
+planner_server:
+  ros__parameters:
+    expected_planner_frequency: 20.0
+    use_sim_time: True
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner/NavfnPlanner"
+      tolerance: 0.5      # se o ponto pedido estiver ocupado, aceita o livre mais perto
+      use_astar: false
+      allow_unknown: true
+
+smoother_server:
+  ros__parameters:
+    use_sim_time: True
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: True
+
+# Comportamentos de recuperação usados pela árvore (spin, wait, backup...).
+behavior_server:
+  ros__parameters:
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "assisted_teleop", "wait"]
+    spin:
+      plugin: "nav2_behaviors/Spin"
+    backup:
+      plugin: "nav2_behaviors/BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors/DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors/Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors/AssistedTeleop"
+    global_frame: odom
+    robot_base_frame: chassis   # <- ajustado
+    transform_tolerance: 0.1
+    use_sim_time: true
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 2.0     # <- ajustado: igual ao controlador
+
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: True
+    loop_rate: 20
+    stop_on_failure: false
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: True
+      waypoint_pause_duration: 200
+
+# Suaviza o /cmd_vel do controlador com os mesmos limites.
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: True
+    smoothing_frequency: 20.0
+    scale_velocities: False
+    feedback: "OPEN_LOOP"
+    max_velocity: [0.5, 0.0, 1.0]     # <- ajustado
+    min_velocity: [-0.10, 0.0, -1.0]  # <- ajustado: ré só até 0,10 m/s
+    max_accel: [1.0, 0.0, 2.0]        # <- ajustado
+    max_decel: [-1.0, 0.0, -2.0]      # <- ajustado
+    odom_topic: "/odometry/filtered"  # <- ajustado (só usado com feedback CLOSED_LOOP)
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0

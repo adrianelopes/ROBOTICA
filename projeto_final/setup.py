@@ -45,6 +45,8 @@ setup(
             'erro_pose = projeto_final.erro_pose:main',
             'percurso_teste = projeto_final.percurso_teste:main',
             'conferir_mapa = projeto_final.conferir_mapa:main',
+            'mapa_navegacao = projeto_final.mapa_navegacao:main',
+            'testar_estacoes = projeto_final.testar_estacoes:main',
         ],
     },
 )

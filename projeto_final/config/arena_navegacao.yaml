@@ -1,0 +1,24 @@
+# Mudanças na arena do professor para TESTAR A NAVEGAÇÃO (issue 04).
+#
+# Usado pelo arena_teste.launch.py, que junta este arquivo com o
+# challenge.yaml original (o professor pede configuração por YAML, não pela
+# linha de comando). Para os obstáculos móveis (issue 05), use o
+# arena.launch.py do professor direto.
+
+simulation:
+  mapping_mode: false
+
+dynamic_obstacles:
+  # Sem os três obstáculos móveis: aqui testamos só chegar às estações.
+  enabled: false
+
+mission:
+  # Estações sorteadas como na avaliação oficial: cada uma anda até 0,25 m
+  # (HOME fica fixa). Assim o teste não depende das coordenadas fixas.
+  randomize: true
+  random_seed: -1               # -1 = sorteio novo a cada execução; >= 0 repete
+  position_jitter_m: 0.25
+
+dynamic_event:
+  # O evento logístico não interessa para testar a navegação.
+  enabled: false
