@@ -1,10 +1,12 @@
-# Nó que dirige o robô por uma volta fixa de pontos, para testar a localização.
+# Nó que dirige o robô por uma lista fixa de pontos, para testar a
+# localização (issue 02) e para mapear o galpão (issue 03).
 #
 # Escolha: o Nav2 só chega na issue 04, então este nó é um "motorista de
 # teste". Ele usa a pose VERDADEIRA do Gazebo para dirigir; assim o percurso
 # sai igual em toda execução, não depende da localização que estamos testando
 # e dá para comparar uma configuração com outra. Não é para usar no desafio.
 # A volta padrão passa por HOME, PACK_A, PACK_B e AUDIT, longe das estantes.
+# No mapeamento, os pontos vêm de config/rota_mapeamento.yaml.
 
 import math
 
@@ -25,6 +27,7 @@ def normalizar(angulo):
     return math.atan2(math.sin(angulo), math.cos(angulo))
 
 
+# Segue os pontos em ordem, publicando /cmd_vel a 20 Hz.
 class PercursoTeste(Node):
 
     # Lê os pontos e os limites de velocidade e liga os tópicos.
@@ -36,6 +39,9 @@ class PercursoTeste(Node):
         self.v_max = float(self.declare_parameter('velocidade_max', 0.4).value)
         self.w_max = float(self.declare_parameter('giro_max', 1.0).value)
         self.tolerancia = float(self.declare_parameter('tolerancia', 0.15).value)
+        # Se o robô travar (bateu, ponto inalcançável), desiste do ponto depois desse tempo.
+        self.tempo_max = float(self.declare_parameter('tempo_max_ponto', 90.0).value)
+        self.inicio_ponto = None
 
         self.pontos = list(zip(pontos[0::2], pontos[1::2])) * self.voltas
         self.indice = 0
@@ -65,10 +71,18 @@ class PercursoTeste(Node):
         x, y, yaw = self.real
         alvo_x, alvo_y = self.pontos[self.indice]
         distancia = math.hypot(alvo_x - x, alvo_y - y)
-        if distancia < self.tolerancia:
+        # Marca quando começou a ir para este ponto (tempo de simulação).
+        agora = self.get_clock().now().nanoseconds * 1e-9
+        if self.inicio_ponto is None:
+            self.inicio_ponto = agora
+        # Chegou, ou passou de tempo_max_ponto: registra e vai ao próximo ponto.
+        if distancia < self.tolerancia or agora - self.inicio_ponto > self.tempo_max:
+            situacao = 'ok' if distancia < self.tolerancia else 'NÃO alcançado (tempo esgotado)'
             self.get_logger().info(
-                f'Ponto {self.indice + 1}/{len(self.pontos)} ({alvo_x:+.2f}, {alvo_y:+.2f}) ok.')
+                f'Ponto {self.indice + 1}/{len(self.pontos)} '
+                f'({alvo_x:+.2f}, {alvo_y:+.2f}) {situacao}.')
             self.indice += 1
+            self.inicio_ponto = None
             return
         erro_angulo = normalizar(math.atan2(alvo_y - y, alvo_x - x) - yaw)
         cmd = Twist()

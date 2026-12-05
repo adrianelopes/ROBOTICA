@@ -35,6 +35,12 @@
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>gazebo_msgs</exec_depend>
+  <!-- mapa (issue 03): SLAM, salvar o mapa, ver no RViz e conferir o alinhamento -->
+  <exec_depend>slam_toolbox</exec_depend>
+  <exec_depend>nav2_map_server</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>python3-pil</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
   <!-- arena, estações e avaliador (clonado do repositório do professor) -->
   <exec_depend>warehouse_task_challenge</exec_depend>
   <!-- dirigir o robô na mão para testar -->
