@@ -3,7 +3,8 @@
 Pacote ROS 2 Humble `projeto_final` (Gazebo Classic 11) para o desafio
 [warehouse_task_challenge](https://github.com/davihdsantos/warehouse_task_challenge).
 
-O pacote coloca o robô `my_robot` na arena (issue 01) e o localiza no galpão (issue 02).
+O pacote coloca o robô `my_robot` na arena (issue 01), o localiza no galpão (issue 02) e
+traz o mapa do galpão para o Nav2 (issue 03).
 
 ## Preparação (uma vez)
 
@@ -137,6 +138,85 @@ ros2 run tf2_tools view_frames      # gera frames_*.pdf com map -> odom -> chass
 
 ## Mapa (issue 03)
 
-A pasta `maps/` já é instalada pelo `setup.py`: basta salvar ali o `.pgm` e o `.yaml`. Para
-mapear com o `slam_toolbox`, suba o robô com `ekf_global:=false`, assim o `map -> odom`
-fica livre para o SLAM e o `odom -> chassis` continua vindo do `ekf_local`.
+O mapa do galpão já está salvo em `maps/galpao.pgm` e `maps/galpao.yaml` (5 cm por pixel).
+Só é preciso refazer se o mundo mudar.
+
+**Decisões:**
+- **`slam_toolbox`** (modo online assíncrono), com a configuração da prática 05_02
+  (`config/slam_toolbox.yaml`).
+- **Arena sem os obstáculos móveis:** o `arena_mapeamento.launch.py` abre a arena do
+  professor com o `challenge.yaml` dele mais as mudanças do `config/arena_mapeamento.yaml`
+  (`mapping_mode: true`). Não editamos o repositório do professor.
+- **Árvore durante o mapeamento:** `map -> odom` vem do `slam_toolbox` e `odom -> chassis` do
+  `ekf_local` (o robô sobe com `ekf_global:=false`).
+- **Alinhado ao `world`:** o SLAM põe a origem do `map` onde o robô começa; o robô nasce em
+  HOME (0, 0) com yaw 0, então `map` = `world`. Conferido com o `conferir_mapa` e com o
+  `erro_pose` (ver abaixo).
+- **Rota automática** (`config/rota_mapeamento.yaml`): qualquer pessoa gera o mesmo mapa.
+  Passa pelos corredores nos dois sentidos (o lidar só vê 180° à frente) e volta a HOME para
+  o SLAM fechar o laço.
+- **Ruído padrão** (`escala_ruido:=1.0`): o mapa sai como o robô de verdade veria.
+
+### Refazer o mapa (e gravar)
+
+Em cada terminal, antes:
+`source /opt/ros/humble/setup.bash && source ~/ros2_ws/install/setup.bash && source /usr/share/gazebo/setup.bash`
+
+```bash
+# T1: arena sem obstáculos móveis (abre o Gazebo)
+ros2 launch projeto_final arena_mapeamento.launch.py
+# T2: robô + slam_toolbox + RViz + rota automática (começa ~10 s depois)
+ros2 launch projeto_final mapeamento.launch.py
+#     (para dirigir na mão: percurso:=false e, em outro terminal,
+#      ros2 run teleop_twist_keyboard teleop_twist_keyboard)
+```
+
+Quando o T2 mostrar `Percurso concluído`, **sem fechar nada**, salve o mapa:
+
+```bash
+# T3: salva maps/galpao.pgm e maps/galpao.yaml
+cd ~/ros2_ws/src/ROBOTICA/projeto_final/maps
+ros2 run nav2_map_server map_saver_cli -f galpao --ros-args -p use_sim_time:=true
+```
+
+Depois recompile (`colcon build --symlink-install --packages-select projeto_final`).
+
+### Gravar o mapeamento
+
+- **Vídeo da tela:** gravador do próprio Ubuntu (tecla `Print Screen` → ícone de vídeo →
+  escolha a área ou a tela) ou o **vokoscreenNG**. Os dois funcionam no Wayland.
+- **Gravar os dados (rosbag)**, para poder rever o mapa crescendo no RViz depois, sem rodar a
+  simulação de novo. Em outro terminal, antes de começar a rota:
+
+  ```bash
+  ros2 bag record -o mapeamento /map /scan /tf /tf_static /clock /odom /robot_description
+  ```
+
+  Para rever: `ros2 bag play mapeamento --clock` e abrir o RViz com
+  `rviz2 -d ~/ros2_ws/install/projeto_final/share/projeto_final/config/mapeamento.rviz --ros-args -p use_sim_time:=true`.
+
+### Conferir o alinhamento
+
+```bash
+ros2 run projeto_final conferir_mapa       # desenha as estações sobre o mapa: mapa_estacoes.png
+```
+
+Cada estação deve cair numa área livre (círculo azul), no lugar certo do galpão. O teste
+automático `test_estacoes_livres_no_mapa` faz a mesma conferência.
+
+Resultado do mapa salvo (rota automática, `escala_ruido:=1.0`, cerca de 4 minutos):
+
+| Conferência | Resultado |
+|---|---|
+| Estações em área livre (`conferir_mapa`) | 8 de 8 |
+| Erro da pose do SLAM (`map`) em relação ao `world` (`erro_pose`) | médio 0,07 m, máximo 0,44 m, final 0,11 m |
+| Erro do EKF local, para comparar | médio 0,12 m, máximo 0,22 m |
+
+**Atenção para a issue 04:** as estantes da direita aparecem no mapa só pelos pés (linhas
+tracejadas), porque o lidar fica abaixo das prateleiras. RACK_B, RACK_C e RACK_D ficam no
+corredor entre esses pés. O Nav2 vai enxergar passagens por baixo das estantes; pode ser
+preciso marcá-las como ocupadas no mapa ou numa zona proibida.
+
+**Cuidados ao refazer:** rode o mapeamento com o computador livre (sem outra simulação
+aberta). Com CPU de sobra o SLAM acompanha o robô; sobrecarregado, ele descarta
+varreduras ("queue is full") e o mapa sai torto.

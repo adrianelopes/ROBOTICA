@@ -1,0 +1,40 @@
+# Rota que o percurso_teste segue para mapear o galpão (issue 03).
+#
+# Escolha: rota automática em vez de teleop, para qualquer pessoa da equipe
+# gerar o mesmo mapa. O motorista usa a pose verdadeira só para decidir por
+# onde andar; quem monta o mapa é o SLAM, com o lidar e o odom.
+# Cuidados da rota:
+# - o lidar só vê 180 graus à frente, então os corredores são percorridos nos
+#   dois sentidos para enxergar todas as paredes;
+# - a rota volta a lugares já vistos (HOME), para o SLAM fechar o laço e
+#   corrigir a deriva;
+# - fica em x <= 1,8 m: mais à direita estão as estantes, que o lidar vê só
+#   pelos pés, e o robô poderia bater nelas;
+# - o corredor da esquerda é em x = -3,9 m: da parede esquerda saem trechos de
+#   parede até x = -4,55 m (em y = -5,6, -1 e 3,2). Em x = -4,8 o robô ficou
+#   preso num deles no primeiro teste.
+# Pontos (x, y) no frame do mundo, em metros.
+
+percurso_teste:
+  ros__parameters:
+    use_sim_time: true
+    voltas: 1
+    velocidade_max: 0.35      # m/s: mais devagar que no teste, para o SLAM casar bem as varreduras
+    giro_max: 0.8             # rad/s
+    tempo_max_ponto: 90.0     # s: se travar num ponto, desiste dele e segue
+    pontos: [
+       1.8,  1.0,     # sobe para a frente das estantes
+       1.8, -9.0,     # desce o corredor das estantes até o fundo
+       0.6, -9.0,
+       0.6, -5.3,
+      -3.9, -5.3,     # atravessa para o lado esquerdo
+      -3.9, -9.3,     # canto inferior esquerdo
+      -3.9,  9.3,     # sobe todo o corredor da esquerda
+      -3.2,  7.0,
+       1.2,  7.0,     # atravessa a parte de cima, entre os blocos
+       1.2,  1.5,     # desce pelo meio
+       0.0,  0.0,     # volta a HOME: fecha o laço
+      -3.0, -2.5,     # passa de novo pela área das estações
+       0.0, -3.0,
+       0.0,  0.0,     # termina em HOME
+    ]
