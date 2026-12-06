@@ -232,7 +232,13 @@ def test_parametros_do_nav2():
     for nome in ('local_costmap', 'global_costmap'):
         costmap = nav2[nome][nome]['ros__parameters']
         assert 'footprint' in costmap and 'robot_radius' not in costmap
-        assert costmap['obstacle_layer']['scan']['topic'] == '/scan'
+    # O local desvia com o /scan bruto; o global usa o scan sem os obstáculos móveis
+    # (issue 05) e os vê pela previsão, com as faixas de custo no filtro.
+    assert nav2['local_costmap']['local_costmap']['ros__parameters'][
+        'obstacle_layer']['scan']['topic'] == '/scan'
+    glob = nav2['global_costmap']['global_costmap']['ros__parameters']
+    assert glob['obstacle_layer']['scan']['topic'] == '/obstaculos_moveis/scan_fixo'
+    assert 'previsao_layer' in glob['plugins'] and glob['filters'] == ['faixas_filter']
 
 
 # Robô retangular: o DWB confere o footprint inteiro (o BaseObstacle só olha o centro
@@ -317,3 +323,156 @@ def test_ponto_de_aproximacao():
     tolerancia = nav2['controller_server']['ros__parameters'][
         'general_goal_checker']['xy_goal_tolerance']
     assert DESLOCAMENTO_MAX + tolerancia + 0.17 < 0.65
+
+
+# Folga entre o robô e os obstáculos do professor (medir_colisoes, issue 05).
+def test_folga_robo_obstaculos():
+    import math
+    import sys
+    sys.path.insert(0, str(RAIZ))
+    from projeto_final.colisao import (ROBO_FRENTE, ROBO_MEIA_LARGURA, contorno_robo,
+                                       distancia_robo_obstaculo)
+    caixa = {'shape': 'box', 'size': [0.82, 0.62, 0.96]}   # cart_1
+    tambor = {'shape': 'cylinder', 'radius': 0.38}          # drum_1
+    robo = contorno_robo(0.0, 0.0, 0.0)
+    # Caixa 0,30 m à frente da câmera; girada 90° ela fica mais perto (0,31 m em x).
+    x = ROBO_FRENTE + 0.30 + 0.41
+    assert math.isclose(distancia_robo_obstaculo(robo, caixa, x, 0, 0), 0.30, abs_tol=1e-9)
+    assert math.isclose(distancia_robo_obstaculo(robo, caixa, x, 0, math.pi / 2),
+                        0.30 + 0.41 - 0.31, abs_tol=1e-9)
+    # Tambor ao lado da roda, a 0,10 m; depois encostado.
+    y = ROBO_MEIA_LARGURA + 0.38 + 0.10
+    assert math.isclose(distancia_robo_obstaculo(robo, tambor, 0, y, 0), 0.10, abs_tol=1e-9)
+    assert distancia_robo_obstaculo(robo, tambor, 0, y - 0.15, 0) == 0.0
+    # Caixa no canto, na diagonal: a folga é medida entre os cantos.
+    d = distancia_robo_obstaculo(robo, caixa, ROBO_FRENTE + 0.41 + 0.3,
+                                 ROBO_MEIA_LARGURA + 0.31 + 0.4, 0)
+    assert math.isclose(d, 0.5, abs_tol=1e-9)
+    # Robô girado 90°: a frente aponta para y; a caixa na frente dele encosta.
+    robo = contorno_robo(0.0, 0.0, math.pi / 2)
+    assert distancia_robo_obstaculo(robo, caixa, 0, ROBO_FRENTE + 0.30, 0) == 0.0
+
+
+# Rastreamento pelo lidar (issue 05): um carrinho a 0,38 m/s vira "móvel" com a
+# velocidade certa e a previsão cobre o caminho à frente dele; uma caixa parada
+# não; um móvel fora da vista é lembrado por um tempo e apagado se o lidar vê livre.
+def test_rastreamento_obstaculos():
+    import math
+    import sys
+    sys.path.insert(0, str(RAIZ))
+    from projeto_final.rastreamento import MEMORIA, Rastreador, agrupar
+
+    # Face de 0,6 m voltada para o robô (pontos a cada 0,03 m, ruído de ±1 cm).
+    def face(cx, cy, k):
+        return [(cx + 0.01 * ((i + k) % 3 - 1), cy - 0.3 + 0.03 * i) for i in range(21)]
+
+    rastreador = Rastreador()
+    t = 0.0
+    for k in range(30):                       # 3 s a 10 Hz
+        t = k * 0.1
+        carrinho = face(2.0 + 0.38 * t, 0.0, k)
+        caixa = face(-2.0, 3.0, k)
+        assert len(agrupar(carrinho + caixa)) == 2
+        rastreador.atualizar(t, agrupar(carrinho + caixa))
+    moveis = rastreador.moveis()
+    assert len(moveis) == 1 and len(rastreador.obstaculos) == 2
+    o = moveis[0]
+    assert abs(o.vx - 0.38) < 0.05 and abs(o.vy) < 0.05
+    pontos = rastreador.previsao(t, horizonte=2.0)
+    # Cobre de onde ele está até 0,76 m à frente, e nada atrás nem na caixa.
+    perto = [min(math.hypot(px - x, py) for px, py in pontos)
+             for x in (o.x, o.x + 0.38, o.x + 0.76)]
+    assert max(perto) < 0.06
+    assert all(px > o.x - 0.55 for px, _ in pontos)
+
+    # Some da vista (o lidar não o vê): continua previsto até MEMORIA segundos.
+    rastreador.atualizar(t + 1.0, [])
+    assert len(rastreador.moveis()) == 1
+    rastreador.atualizar(t + MEMORIA + 0.1, [])
+    assert not rastreador.moveis()
+
+    # Se o lidar vê livre onde ele deveria estar, ele é apagado na hora.
+    rastreador = Rastreador()
+    for k in range(30):
+        rastreador.atualizar(k * 0.1, agrupar(face(0.38 * k * 0.1, 0.0, k)))
+    assert rastreador.moveis()
+    rastreador.atualizar(3.1, [], visivel_livre=lambda x, y: True)
+    assert not rastreador.moveis()
+
+
+# Objeto parado com o centro balançando ±6 cm a cada leitura (ruído do lidar e
+# face vista mudando): o filtro chega a ver 0,2 m/s, mas não pode virar móvel.
+def test_rastreamento_ignora_balanco_de_objeto_parado():
+    import sys
+    sys.path.insert(0, str(RAIZ))
+    from projeto_final.rastreamento import Rastreador
+    rastreador = Rastreador()
+    balanco = [0.06, -0.06, 0.05, -0.04, 0.06, -0.06]
+    for k in range(60):
+        d = balanco[k % len(balanco)]
+        grupo = [(4.0 + d, -0.3 + 0.03 * i + d) for i in range(21)]
+        rastreador.atualizar(k * 0.1, [grupo])
+        assert not rastreador.moveis(), k
+
+
+# Faixas aprendidas e refúgio (issue 05): robô parado no meio de uma faixa
+# horizontal de 0,6 m vai para o ponto livre mais perto a FOLGA_FAIXA dela.
+def test_refugio_fora_da_faixa():
+    import math
+    import sys
+    import numpy as np
+    from PIL import Image
+    sys.path.insert(0, str(RAIZ))
+    from projeto_final.aproximacao import FOLGA_FAIXA, refugio
+    from projeto_final.rastreamento import marcar_disco
+    resolucao, origem = 0.05, (0.0, 0.0)
+    mapa = Image.new('L', (100, 100), 254)              # 5 x 5 m livre
+    faixas = np.zeros((100, 100), dtype=np.uint8)
+    for k in range(10, 90):                             # carrinho andando em y = 2,5
+        marcar_disco(faixas, k * 0.05, 2.5, 0.3, resolucao, origem)
+    assert faixas[49, 50] and not faixas[20, 50]        # linha 49 = y 2,5; linha 20 = y 4,0
+
+    def na_faixa(x, y, raio):
+        for li, c in zip(*np.nonzero(faixas)):
+            cx, cy = (c + 0.5) * resolucao, (99 - li + 0.5) * resolucao
+            if math.hypot(cx - x, cy - y) < raio:
+                return True
+        return False
+
+    x, y = refugio(mapa, na_faixa, 2.5, 2.5, resolucao, origem)
+    assert not na_faixa(x, y, FOLGA_FAIXA)
+    # Sai para o lado (y), pelo caminho mais curto: 0,3 da faixa + FOLGA_FAIXA.
+    assert abs(x - 2.5) < 0.11
+    assert 0.3 + FOLGA_FAIXA - 0.1 < abs(y - 2.5) < 0.3 + FOLGA_FAIXA + 0.15
+
+
+# Scan para o costmap global: os feixes que batem no obstáculo móvel viram
+# "livre" (alcance_livre); os da parede continuam.
+def test_scan_sem_moveis():
+    import sys
+    import numpy as np
+    sys.path.insert(0, str(RAIZ))
+    from projeto_final.rastreamento import Obstaculo, sem_moveis
+    angulos = np.radians([-10.0, 0.0, 10.0, 60.0])
+    alcances = np.array([2.03, 2.0, 2.03, np.inf])
+    carrinho = Obstaculo(1, 0.0, 2.0, 0.0, 0.3)
+    saida = sem_moveis(alcances, angulos, (0.0, 0.0, 0.0), [carrinho], 0.0, 9.99)
+    assert list(saida[:3]) == [9.99, 9.99, 9.99] and np.isinf(saida[3])
+    parede = np.array([4.0, 4.0, 4.0, 4.0])
+    assert list(sem_moveis(parede, angulos, (0.0, 0.0, 0.0), [carrinho], 0.0, 9.99)) == [4.0] * 4
+
+
+# Previsão cortada na ponta de uma faixa conhecida: o carrinho volta ali, então a
+# reta prevista não passa dela.
+def test_previsao_para_na_ponta_da_faixa():
+    import sys
+    sys.path.insert(0, str(RAIZ))
+    from projeto_final.rastreamento import Obstaculo, Rastreador
+    r = Rastreador()
+    o = Obstaculo(1, 0.0, 0.0, 0.0, 0.3)
+    o.vx, o.movel = 0.4, True
+    r.obstaculos = [o]
+    livre = r.previsao(0.0, horizonte=2.0)
+    cortada = r.previsao(0.0, horizonte=2.0, na_faixa=lambda x, y: x <= 0.3)
+    assert max(x for x, _ in livre) > 1.0
+    assert max(x for x, _ in cortada) <= 0.3 + 0.3 + 0.05

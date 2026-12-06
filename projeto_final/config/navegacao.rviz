@@ -65,6 +65,21 @@ Visualization Manager:
         Value: /local_costmap/costmap
       Use Timestamp: false
       Value: true
+    # Faixas por onde o rastreador já viu obstáculos móveis passarem (issue 05)
+    - Alpha: 0.5
+      Class: rviz_default_plugins/Map
+      Color Scheme: costmap
+      Draw Behind: false
+      Enabled: true
+      Name: Faixas de obstáculos móveis
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /obstaculos_moveis/faixas
+      Use Timestamp: false
+      Value: true
     # Caminho planejado (verde) até o objetivo
     - Alpha: 1
       Buffer Length: 1
@@ -143,6 +158,29 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Best Effort
         Value: /scan
+      Use Fixed Frame: true
+      Use rainbow: true
+      Value: true
+    # Onde os obstáculos móveis vão estar nos próximos 2 s (rastreador_obstaculos, issue 05)
+    - Alpha: 0.4
+      Autocompute Intensity Bounds: true
+      Class: rviz_default_plugins/PointCloud2
+      Color: 255; 140; 0
+      Color Transformer: FlatColor
+      Decay Time: 0
+      Enabled: true
+      Name: Obstáculos móveis (previsão)
+      Position Transformer: XYZ
+      Selectable: true
+      Size (Pixels): 3
+      Size (m): 0.05000000074505806
+      Style: Flat Squares
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /obstaculos_moveis/previsao
       Use Fixed Frame: true
       Use rainbow: true
       Value: true

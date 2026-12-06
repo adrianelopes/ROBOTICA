@@ -15,6 +15,16 @@
 
 import math
 
+# Refúgio (issue 05): ponto fora das faixas de obstáculos móveis para onde o robô
+# sai depois de chegar a uma estação que fica dentro de uma faixa (o PACK_A fica
+# na do carrinho que cruza o corredor central). A chegada já foi registrada pelo
+# avaliador, que trava o ARRIVED assim que o robô passa a menos de 0,65 m.
+# Folga do robô até a faixa: 0,29 m (girando) mais a tolerância de chegada do
+# Nav2 (0,25 m), porque ele pode parar antes do ponto, no lado da faixa.
+FOLGA_FAIXA = 0.55
+# Até onde procurar o refúgio, a partir do robô (m).
+ALCANCE_REFUGIO = 1.5
+
 # Folga até o centro do pixel ocupado mais próximo (m): raio para girar com o
 # footprint (0,29 m) mais meia célula da grade de 5 cm de margem.
 FOLGA = 0.33
@@ -48,17 +58,29 @@ def tem_folga(mapa, x, y, resolucao, origem, folga=FOLGA):
     return True
 
 
+# Ponto com folga mais perto de (x, y), a até "alcance", testando a cada "passo" m,
+# que "aceita(px, py)" aprova. None se não houver.
+def _mais_perto(mapa, x, y, resolucao, origem, alcance, passo, aceita=None):
+    n = int(alcance / passo)
+    candidatos = sorted(
+        (math.hypot(i, j) * passo, x + i * passo, y + j * passo)
+        for i in range(-n, n + 1) for j in range(-n, n + 1)
+        if math.hypot(i, j) * passo <= alcance)
+    for _, cx, cy in candidatos:
+        if (aceita is None or aceita(cx, cy)) and tem_folga(mapa, cx, cy, resolucao, origem):
+            return cx, cy
+    return None
+
+
 # Devolve o ponto (x, y) para o Nav2: a própria estação, se tem folga; senão o
 # ponto com folga mais perto dela, a até deslocamento_max. None se não houver.
 def ponto_de_aproximacao(mapa, x, y, resolucao, origem, deslocamento_max=DESLOCAMENTO_MAX):
-    if tem_folga(mapa, x, y, resolucao, origem):
-        return x, y
-    n = int(deslocamento_max / resolucao)
-    candidatos = sorted(
-        (math.hypot(i, j) * resolucao, x + i * resolucao, y + j * resolucao)
-        for i in range(-n, n + 1) for j in range(-n, n + 1)
-        if 0 < math.hypot(i, j) * resolucao <= deslocamento_max)
-    for _, cx, cy in candidatos:
-        if tem_folga(mapa, cx, cy, resolucao, origem):
-            return cx, cy
-    return None
+    return _mais_perto(mapa, x, y, resolucao, origem, deslocamento_max, resolucao)
+
+
+# Refúgio: ponto livre mais perto de (x, y), com folga das paredes e a pelo menos
+# FOLGA_FAIXA de qualquer ponto de faixa ("na_faixa(px, py, raio)" diz se há faixa a
+# menos de "raio" de (px, py)). None se não houver até "alcance".
+def refugio(mapa, na_faixa, x, y, resolucao, origem, alcance=ALCANCE_REFUGIO):
+    return _mais_perto(mapa, x, y, resolucao, origem, alcance, 2 * resolucao,
+                       lambda cx, cy: not na_faixa(cx, cy, FOLGA_FAIXA))
