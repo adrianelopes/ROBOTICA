@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>projeto_final_bt</name>
+  <version>0.0.0</version>
+  <description>Árvore de comportamentos da tarefa (issue 07) no BehaviorTree.CPP, a biblioteca do Nav2 e do Groot</description>
+  <maintainer email="todos@todo.todo">Fernanda, Renan e Adriane</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>rosidl_default_generators</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>action_msgs</depend>
+  <depend>ament_index_cpp</depend>
+  <!-- versão 3, a mesma que o Nav2 do Humble usa (e que o Groot 1 monitora) -->
+  <depend>behaviortree_cpp_v3</depend>
+
+  <exec_depend>rosidl_default_runtime</exec_depend>
+
+  <member_of_group>rosidl_interface_packages</member_of_group>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

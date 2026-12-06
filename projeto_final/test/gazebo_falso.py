@@ -126,6 +126,36 @@ def rodar(alvo='protocolo', prazo=60.0, atraso_teleporte=0.0, falhas=0, falhar_n
             from projeto_final.arvore_tarefa import historico
             return {'historico': historico(no.ctx), 'pedidos': gazebo.pedidos,
                     'ordem': no.ctx.ordem}
+    elif alvo == 'bt':
+        # Árvore no BehaviorTree.CPP: as habilidades (Python) neste processo e o
+        # executor da árvore (C++, arvore_bt) em outro, no mesmo domínio ROS.
+        import subprocess
+        import time
+        from ament_index_python.packages import get_package_prefix
+        from projeto_final.habilidades import ServidorHabilidades
+        no = ServidorHabilidades()
+        executor.add_node(no)
+        estado = no.ctx.estado
+        prefixo = Path(get_package_prefix('projeto_final_bt'))
+        programa = prefixo / 'lib' / 'projeto_final_bt' / 'arvore_bt'
+        arvore = subprocess.Popen([str(programa), '--ros-args', '-p', 'groot:=false'],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def executar():
+            while not no.terminou:
+                time.sleep(0.05)
+            try:
+                arvore.wait(timeout=10.0)
+            except subprocess.TimeoutExpired:
+                arvore.kill()
+            return 0 if str(estado.motivo_fim).startswith('COMPLETED') else 1
+
+        def extra():
+            from projeto_final.habilidades import historico
+            if arvore.poll() is None:
+                arvore.kill()
+            return {'historico': historico(no.ctx), 'pedidos': gazebo.pedidos,
+                    'ordem': no.ctx.ordem, 'codigo_arvore': arvore.returncode}
     else:
         raise ValueError(alvo)
     threading.Thread(target=executor.spin, daemon=True).start()

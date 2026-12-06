@@ -57,6 +57,9 @@
   <exec_depend>warehouse_task_challenge</exec_depend>
   <!-- árvore da tarefa (issue 07): árvore de comportamentos e ação do Nav2 -->
   <exec_depend>py_trees</exec_depend>
+  <!-- árvore da tarefa no BehaviorTree.CPP (issue 07): executor da árvore e a
+       interface com as habilidades (ação /tarefa/habilidade e serviço /tarefa/condicao) -->
+  <exec_depend>projeto_final_bt</exec_depend>
   <exec_depend>nav2_msgs</exec_depend>
   <exec_depend>action_msgs</exec_depend>
   <!-- dirigir o robô na mão para testar -->
