@@ -1,0 +1,23 @@
+# Mudanças na arena do professor para a PROVA COMPLETA (issue 07).
+#
+# Usado pelo arena_teste.launch.py, que junta este arquivo com o challenge.yaml
+# original. É a avaliação oficial: estações e tarefas sorteadas, obstáculos
+# móveis, evento dinâmico e plano enviado pela equipe.
+
+challenge:
+  require_plan_submission: true
+
+simulation:
+  mapping_mode: false
+
+dynamic_obstacles:
+  enabled: true
+
+mission:
+  randomize: true
+  random_seed: -1               # -1 = sorteio novo a cada execução; >= 0 repete
+  position_jitter_m: 0.25
+
+dynamic_event:
+  enabled: true
+  delay_sec: 45.0

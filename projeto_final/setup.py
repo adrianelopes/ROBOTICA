@@ -49,6 +49,7 @@ setup(
             'testar_estacoes = projeto_final.testar_estacoes:main',
             'medir_colisoes = projeto_final.medir_colisoes:main',
             'rastreador_obstaculos = projeto_final.rastreador_obstaculos:main',
+            'cliente_avaliador = projeto_final.cliente_avaliador:main',
         ],
     },
 )

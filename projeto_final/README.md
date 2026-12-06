@@ -4,7 +4,8 @@ Pacote ROS 2 Humble `projeto_final` (Gazebo Classic 11) para o desafio
 [warehouse_task_challenge](https://github.com/davihdsantos/warehouse_task_challenge).
 
 O pacote coloca o robô `my_robot` na arena (issue 01), o localiza no galpão (issue 02),
-traz o mapa do galpão (issue 03) e navega até as estações com o Nav2 (issue 04).
+traz o mapa do galpão (issue 03), navega até as estações com o Nav2 (issue 04), desvia dos
+obstáculos móveis (issue 05) e conversa com o avaliador da prova (issue 06).
 
 ## Preparação (uma vez)
 
@@ -529,4 +530,72 @@ e o tambor é o mais difícil de ver chegando.
 **Se os nós ficarem parados ao subir** (o `map_server` não imprime nada e o Nav2 não ativa):
 é a memória compartilhada do FastDDS, que fica corrompida quando processos são mortos. Feche
 tudo e rode `fastdds shm clean` antes de subir de novo.
+
+## Cliente do avaliador (issue 06)
+
+`projeto_final/cliente_avaliador.py` tem a classe `ClienteAvaliador`, a única parte do pacote
+que conversa com o avaliador do professor. Ela não depende do Nav2 e não move o robô.
+
+| O quê | Como |
+|---|---|
+| Serviços `start`, `get_task`, `get_mission` (e `get_score`, `reset`) | `pedir(nome)` devolve o `Future` sem bloquear; `ler_resposta(futuro)` dá `(success, JSON)` |
+| Comandos em `/challenge04/commands` | `navegar(estação)`, `concluir(tarefa)`, `enviar_plano(ordem)`, `confirmar_replanejamento(motivo)` |
+| Eventos de `/challenge04/events` | aplicados no `EstadoProva` (`missao.py`): alvo, chegada (`ARRIVED`), concluídas, bloqueios, evento dinâmico, fim |
+| Recusas (`NAVIGATION_REJECTED`, `TASK_REJECTED`, `PLAN_INVALID`, `COMMAND_REJECTED` ...) | aparecem no log como aviso e ficam em `estado.rejeicoes`; `robot_not_arrived` e `wrong_task_for_current_station` fazem o estado esquecer a chegada, para ela ser refeita |
+| `/challenge04/score` e `/challenge04/mission` (transient-local) | guardados em `placar` e `missao` |
+
+**Decisões:**
+- **Resposta de um comando:** o avaliador não responde a todo comando, mas publica um
+  evento para cada aceite ou recusa. Cada comando devolve o número do último evento recebido,
+  e `estado.resposta(marca, tipos)` procura a resposta só entre os eventos que vieram depois.
+- **Nada se perde no começo:** o cliente só fica `pronto()` quando os serviços existem e o
+  avaliador já assina `/challenge04/commands` (um comando publicado antes de o DDS ligar os
+  dois lados some sem aviso).
+- **Plano** (`missao.ordem_otima`): menor caminho em linha reta entre as estações que respeita
+  as dependências, o mesmo critério da "eficiência da sequência" do avaliador. No
+  replanejamento ele sai da posição atual e considera o que já foi feito.
+- **Os dois modos do `challenge.yaml`:** com `require_plan_submission: true` a equipe envia o
+  plano, e depois do evento dinâmico envia o novo plano e o `replan_ack`. Com `false` (padrão
+  do professor) o avaliador escolhe a ordem (`automatic_reference_order`) e recusa `navigate`
+  para outra estação; o cliente segue essa ordem.
+- **Chegada mantida na mesma estação:** depois do `complete`, o avaliador só mantém o
+  `ARRIVED` se a próxima tarefa for na mesma estação (duas entregas na PACK). Aí não é preciso
+  mandar `navigate` de novo.
+
+### Testar o cliente
+
+O executável `cliente_avaliador` faz a prova inteira **sem Nav2**: lê a missão, chama
+`start`, envia o plano, manda três comandos errados de propósito (estação inexistente,
+`complete` antes de chegar e ação desconhecida) e confere que o avaliador recusa, e depois faz
+cada tarefa: `navigate`, espera o `ARRIVED`, `complete`. O robô vai às estações por
+**teleporte** (`/gazebo/set_entity_state`, ponto de aproximação da issue 04); com
+`-p teleporte:=false` quem testa leva o robô com o teleop. Quando vem o evento dinâmico, ele
+replaneja e confirma. No fim mostra as conferências e o placar, e sai com 0 se tudo deu certo.
+
+```bash
+# T1: arena com estações sorteadas, evento dinâmico e plano da equipe, sem obstáculos
+ros2 launch projeto_final arena_teste.launch.py perfil:=arena_tarefa_teleporte.yaml
+# T2: só o robô (sem Nav2)
+ros2 launch projeto_final robo.launch.py
+# T3: o teste do protocolo
+ros2 run projeto_final cliente_avaliador --ros-args -p use_sim_time:=true
+```
+
+O evento dinâmico vem 45 s depois do `start`; com o teleporte a missão inicial termina antes
+e o cliente espera por ele. O `start` só vale uma vez por arena: para repetir, chame
+`/challenge04/reset` antes (o robô continua onde estava).
+
+Sem simulador, `python3 -m pytest test` também roda o protocolo inteiro contra o avaliador do
+professor, com um Gazebo de mentira (`test/gazebo_falso.py`): modo da equipe com o evento
+dinâmico no meio da missão (entregas redirecionadas) e modo automático com sorteio.
+
+Resultado no Gazebo (perfil `arena_tarefa_teleporte.yaml`, sorteio novo):
+
+| Conferência | Resultado |
+|---|---|
+| `get_mission`, `get_task`, `start` | ok |
+| Plano inicial (`submit_plan`) | aceito, eficiência 1,0 |
+| Recusas provocadas | 3 de 3 recebidas (`unknown_station`, `wrong_task_for_current_station`, `unknown_action`) |
+| Evento dinâmico | PACK_A bloqueada, T6/T7 incluídas; novo plano aceito e `REPLAN_ACKNOWLEDGED` |
+| Fim | `COMPLETED`, 7 de 7 tarefas, 29,77 de 30 pontos (o que falta é só o tempo: 46 s) |
 
