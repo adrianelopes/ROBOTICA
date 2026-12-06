@@ -14,6 +14,10 @@
 #    - RACK_B, RACK_C e RACK_D ficam EMBAIXO das estantes, 0,42 m atrás do
 #      painel oeste, numa área que o lidar mal vê. Para elas basta o que o
 #      desafio exige: um lugar livre a até 0,65 m (tolerância de chegada).
+# 3. Sorteio (issue 04, informativo): no modo aleatório do professor cada
+#    estação anda até 0,25 m. No pior caso ainda precisa existir um ponto de
+#    aproximação (aproximacao.py), onde o robô chega e consegue girar para sair.
+#    Vale para o mapa de navegação (galpao_nav); o teste confere.
 # O script desenha tudo por cima do mapa (para conferir de olho) e sai com erro
 # se algo falhar. Não precisa de ROS rodando: só lê o .yaml e o .pgm.
 #
@@ -27,6 +31,8 @@ import sys
 from ament_index_python.packages import get_package_share_directory
 from PIL import Image, ImageDraw
 import yaml
+
+from .aproximacao import ponto_de_aproximacao
 
 # Raio do robô com folga (m): a estação precisa de espaço para ele parar ali.
 RAIO_ROBO = 0.25
@@ -45,6 +51,8 @@ PAINEIS_X = (2.80, 4.75)
 # Fração mínima de pontos certos para o mapa ser considerado alinhado.
 MINIMO_PAINEIS = 0.90       # pontos dos painéis com obstáculo a até 10 cm
 MINIMO_VAOS = 0.85          # pontos no meio dos vãos sem obstáculo a até 5 cm
+# Sorteio do professor (issue 04): no modo aleatório cada estação anda até JITTER metros.
+JITTER = 0.25
 
 
 # Lê o .yaml do mapa e abre a imagem que ele aponta.
@@ -124,7 +132,11 @@ def conferir(caminho_yaml, caminho_png):
             desenho.ellipse([cv - r, lv - r, cv + r, lv + r], outline=cor, width=1)
         desenho.ellipse([coluna - r, linha - r, coluna + r, linha + r], outline=cor, width=2)
         desenho.text((coluna + r + 2, linha - 6), nome, fill=cor)
-        print(f'  {nome:<7} ({x:+6.2f}, {y:+6.2f})  {texto}')
+        # Informativo (issue 04): só o mapa de navegação (galpao_nav) precisa passar;
+        # no mapa do SLAM a sombra das estantes cobre RACK_B/C/D. HOME não é sorteada.
+        sorteio = nome == 'HOME' or resiste_ao_sorteio(mapa, x, y, resolucao, origem)
+        print(f'  {nome:<7} ({x:+6.2f}, {y:+6.2f})  {texto:<24} '
+              f'sorteio {"ok" if sorteio else "FALHA"}')
 
     figura.save(caminho_png)
     print(f'Figura salva em {caminho_png} (estações: azul = livre, laranja = vaga livre '
@@ -191,6 +203,15 @@ def conferir_estacao(mapa, resolucao, origem, nome, x, y):
     alcance = TOLERANCIA_CHEGADA if nome in SOB_ESTANTE else 0.0
     vaga = vaga_mais_proxima(mapa, x, y, resolucao, origem, alcance)
     return vaga is not None, vaga
+
+
+# Pior caso do sorteio: o centro e 16 pontos a JITTER m em volta (o deslocamento máximo)
+# precisam ter ponto de aproximação.
+def resiste_ao_sorteio(mapa, x, y, resolucao, origem):
+    pontos = [(x, y)] + [(x + JITTER * math.cos(a * math.pi / 8),
+                          y + JITTER * math.sin(a * math.pi / 8)) for a in range(16)]
+    return all(ponto_de_aproximacao(mapa, px, py, resolucao, origem) is not None
+               for px, py in pontos)
 
 
 # Lê os argumentos (ou usa o mapa do pacote) e sai com erro se o mapa estiver

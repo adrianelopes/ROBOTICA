@@ -24,6 +24,8 @@
       </geometry>
     </visual>
 
+    <!-- Rodízios (esferas sem atrito) atrás e na frente. Com as rodas no meio
+         do chassis (x = 0), o robô se apoia nos dois para não tombar. -->
     <collision>
       <origin xyz="-0.15 0 -0.05" rpy="0 0 0"/>
       <geometry>
@@ -33,6 +35,20 @@
 
     <visual>
       <origin xyz="-0.15 0 -0.05" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.05"/>
+      </geometry>
+    </visual>
+
+    <collision>
+      <origin xyz="0.15 0 -0.05" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.05"/>
+      </geometry>
+    </collision>
+
+    <visual>
+      <origin xyz="0.15 0 -0.05" rpy="0 0 0"/>
       <geometry>
         <sphere radius="0.05"/>
       </geometry>
@@ -83,10 +99,14 @@
     </visual>
   </link>
 
+  <!-- Rodas no meio do chassis (x = 0), então o robô gira em volta da origem do
+       chassis, que é o robot_base_frame do Nav2, o base_frame do
+       diff_drive_controller e dos EKFs. Com as rodas em x = 0.1, como era antes,
+       o chassis andava 0.2 m a cada meia volta parado e a odometria não via. -->
   <joint name="left_wheel_hinge" type="continuous">
     <parent link="chassis"/>
     <child link="left_wheel"/>
-    <origin xyz="0.1 0.13 0" rpy="0 1.5707 1.5707"/>
+    <origin xyz="0 0.13 0" rpy="0 1.5707 1.5707"/>
     <axis xyz="0 0 1"/>
     <dynamics damping="0.05" friction="0.02"/>
   </joint>
@@ -94,7 +114,7 @@
   <joint name="right_wheel_hinge" type="continuous">
     <parent link="chassis"/>
     <child link="right_wheel"/>
-    <origin xyz="0.1 -0.13 0" rpy="0 1.5707 1.5707"/>
+    <origin xyz="0 -0.13 0" rpy="0 1.5707 1.5707"/>
     <axis xyz="0 0 1"/>
     <dynamics damping="0.05" friction="0.02"/>
   </joint>
