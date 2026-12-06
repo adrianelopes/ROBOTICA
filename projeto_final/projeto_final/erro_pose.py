@@ -39,6 +39,7 @@ def compor(inicio, x, y, yaw):
     return x0 + c * x - s * y, y0 + s * x + c * y, yaw0 + yaw
 
 
+# Nó que compara as três estimativas com a pose verdadeira e guarda o erro.
 class ErroPose(Node):
 
     # Lê os parâmetros, liga os tópicos, a TF e o relógio do relatório.

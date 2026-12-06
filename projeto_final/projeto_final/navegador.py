@@ -40,6 +40,7 @@ NOS_NAV2 = ('map_server', 'bt_navigator')
 ESPERA_GET_STATE = 2.0
 
 
+# Navegador da prova: objetivos pela ação navigate_to_pose do Nav2, sem bloquear.
 class NavegadorNav2:
 
     def __init__(self, no, mapa):
@@ -134,6 +135,7 @@ class NavegadorNav2:
 
     # ---------- objetivo ----------
 
+    # Situação do objetivo atual: 'parado', 'indo', 'chegou' ou 'falhou'.
     def estado(self):
         return self._estado
 
@@ -215,6 +217,7 @@ class NavegadorTeleporte:
         self._estado = 'parado'
         self._id = 0
 
+    # Serviço de teleporte disponível e pose do robô conhecida.
     def pronto(self):
         return self.teleporte.pronto() and self.teleporte.real is not None
 
@@ -222,15 +225,19 @@ class NavegadorTeleporte:
     def pose(self):
         return self.teleporte.real[:2] if self.teleporte.real is not None else None
 
+    # No teste com teleporte não há faixas de obstáculos.
     def na_faixa(self, x, y, raio):
         return False
 
+    # Nem refúgio.
     def refugio(self, x, y):
         return None
 
+    # Situação do teleporte atual: 'parado', 'indo', 'chegou' ou 'falhou'.
     def estado(self):
         return self._estado
 
+    # Teleporta o robô para (x, y); 'chegou' quando o Gazebo responde.
     def ir(self, x, y):
         self._id += 1
         meu = self._id
@@ -243,6 +250,7 @@ class NavegadorTeleporte:
             resposta = futuro.result()
             self._estado = 'chegou' if resposta is not None and resposta.success else 'falhou'
 
+    # Esquece o teleporte em andamento (a resposta dele será ignorada).
     def cancelar(self):
         self._id += 1
         self._estado = 'parado'

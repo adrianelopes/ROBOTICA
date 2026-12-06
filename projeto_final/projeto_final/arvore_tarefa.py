@@ -98,6 +98,7 @@ class Contexto:
         self.tentativa = 0            # tentativas de chegada na rodada atual (navigate)
         self.idas = {}                # tarefa -> objetivos mandados ao navegador, ao todo
 
+    # Estado da prova, montado com os eventos do avaliador.
     @property
     def estado(self):
         return self.cliente.estado
@@ -251,6 +252,7 @@ class ConsultarTarefas(Acao):
         return Status.SUCCESS
 
 
+# Envia o plano: a ordem ótima das tarefas pendentes (modo da equipe) ou a do avaliador.
 class EnviarPlano(Comando):
 
     tipos = ('PLAN_ACCEPTED', 'PLAN_INVALID', 'PLAN_REJECTED', 'PLAN_SUBMISSION_IGNORED')
@@ -289,6 +291,7 @@ class EnviarPlano(Comando):
         return Status.SUCCESS
 
 
+# Confirma o replanejamento (replan_ack) depois do evento dinâmico.
 class ConfirmarReplanejamento(Comando):
 
     tipos = ('REPLAN_ACKNOWLEDGED', 'REPLAN_ACK_REJECTED', 'REPLAN_ACK_NOT_REQUIRED')
@@ -314,6 +317,7 @@ class ConfirmarReplanejamento(Comando):
             self.ctx.log.error(f'Replanejamento: {m.descrever(evento)}')
         return self.concluir()
 
+    # Marca o plano da fase atual como em dia (e o replanejamento como feito).
     def concluir(self):
         self.ctx.fase_planejada = self.fase
         if self.fase == 'DYNAMIC':
@@ -365,6 +369,7 @@ class EscolherTarefa(Acao):
             self.ctx.nav.cancelar()
 
 
+# Pede ao avaliador para acompanhar a chegada à estação da tarefa (navigate).
 class PedirNavegacao(Comando):
 
     tipos = ('NAVIGATION_REQUESTED', 'NAVIGATION_REJECTED')
@@ -435,6 +440,7 @@ class PrepararNovaTentativa(Acao):
             self.ctx.nav.cancelar()
 
 
+# Leva o robô à estação (ponto de aproximação ou exato) e trata as falhas do navegador.
 class IrAteEstacao(Acao):
 
     def __init__(self, nome, ctx, exato=False):
@@ -512,6 +518,7 @@ class IrAteEstacao(Acao):
             self.ctx.nav.cancelar()
 
 
+# Espera o ARRIVED do avaliador depois de o robô chegar (até ESPERA_ARRIVED s).
 class EsperarChegada(Acao):
 
     def initialise(self):
@@ -527,6 +534,7 @@ class EsperarChegada(Acao):
         return Status.RUNNING
 
 
+# Conclui a tarefa (complete) e espera o TASK_COMPLETED.
 class Concluir(Comando):
 
     tipos = ('TASK_COMPLETED', 'TASK_REJECTED')
@@ -558,10 +566,12 @@ class Concluir(Comando):
 
 # ---------------- Montagem ----------------
 
+# Monta a árvore da tarefa (a mesma do desenho no topo do arquivo).
 def criar_arvore(ctx):
     S, Sel = py_trees.composites.Sequence, py_trees.composites.Selector
     estado = ctx.estado
 
+    # Já veio o ARRIVED para a estação da tarefa atual?
     def estacao_atual_chegou():
         return ctx.tarefa is not None and estado.chegou_em(ctx.tarefa['station'])
 

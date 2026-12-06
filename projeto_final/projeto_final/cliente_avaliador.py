@@ -47,6 +47,7 @@ PREFIXO = '/challenge04'
 SERVICOS = ('start', 'reset', 'get_task', 'get_mission', 'get_score')
 
 
+# Conversa com o avaliador do professor: serviços, comandos, eventos, missão e placar.
 class ClienteAvaliador:
 
     # Cria clientes, publicador e assinaturas no nó "no".
@@ -124,26 +125,33 @@ class ClienteAvaliador:
         self.no.get_logger().info(f'Comando: {texto}')
         return marca
 
+    # Comando navigate: o avaliador passa a acompanhar a chegada à estação.
     def navegar(self, estacao):
         return self.enviar(m.navigate(estacao))
 
+    # Comando complete: registra a operação da tarefa.
     def concluir(self, tarefa):
         return self.enviar(m.complete(tarefa))
 
+    # Comando submit_plan: a ordem das tarefas pendentes.
     def enviar_plano(self, ordem):
         return self.enviar(m.submit_plan(ordem))
 
+    # Comando replan_ack: confirma o novo plano depois do evento dinâmico.
     def confirmar_replanejamento(self, motivo):
         return self.enviar(m.replan_ack(motivo))
 
     # ---------- missão ----------
 
+    # Estações da missão (coordenadas efetivas), ou {} antes de ela chegar.
     def estacoes(self):
         return self.missao['stations'] if self.missao else {}
 
+    # Tarefas da missão, ou [] antes de ela chegar.
     def tarefas(self):
         return self.missao['tasks'] if self.missao else []
 
+    # Coordenadas (x, y) de uma estação.
     def xy(self, estacao):
         e = self.estacoes()[estacao]
         return float(e['x']), float(e['y'])
@@ -153,6 +161,7 @@ class ClienteAvaliador:
         feitas = set(self.missao.get('completed_tasks', [])) if self.missao else set()
         return feitas | self.estado.concluidas
 
+    # Estações bloqueadas: as da missão mais as dos eventos.
     def bloqueadas(self):
         feitas = set(self.missao.get('blocked_stations', [])) if self.missao else set()
         return feitas | self.estado.bloqueadas
@@ -215,6 +224,7 @@ class TesteProtocolo:
         marca = envio()
         resposta = []
 
+        # Guarda a resposta assim que ela chega (condição do esperar).
         def chegou():
             evento = self.cliente.estado.resposta(marca, tipos, filtro)
             if evento is not None:
@@ -315,6 +325,7 @@ class TesteProtocolo:
             estado.esquecer_alvo()
         return True
 
+    # Faz a prova inteira: missão, start, plano, recusas provocadas e as tarefas.
     def executar(self):
         self.log.info('Esperando o avaliador (serviços e /challenge04/commands) ...')
         self.esperar(self.cliente.pronto, aviso='Esperando o avaliador ...')
@@ -366,6 +377,7 @@ class TesteProtocolo:
             self.fazer(tarefa)
         return self.resumo()
 
+    # Mostra as conferências e o placar; devolve 0 se tudo deu certo.
     def resumo(self):
         estado = self.cliente.estado
         placar = estado.placar_final or self.cliente.placar or {}

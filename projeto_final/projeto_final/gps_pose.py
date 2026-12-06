@@ -23,6 +23,7 @@ from .ruido import quaternion_para_rpy
 NAO_MEDIDO = 1e6
 
 
+# Nó que converte o GPS (lat, lon, alt) em pose no frame map (/gps/pose).
 class GpsPose(Node):
 
     # Lê os parâmetros, monta o conversor com a origem fixa e liga os tópicos.

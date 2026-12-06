@@ -72,6 +72,7 @@ class Contexto:
         self.tentativa = 0            # tentativas de chegada na rodada atual (navigate)
         self.idas = {}                # tarefa -> objetivos mandados ao navegador, ao todo
 
+    # Estado da prova, montado com os eventos do avaliador.
     @property
     def estado(self):
         return self.cliente.estado
@@ -189,6 +190,7 @@ class Comando(Habilidade):
         return RUNNING
 
 
+# Chama o /challenge04/start (ou espera alguém de fora chamar) até a prova começar.
 class IniciarProva(Habilidade):
 
     nome = 'iniciar_prova'
@@ -219,6 +221,7 @@ class IniciarProva(Habilidade):
         return RUNNING
 
 
+# Consulta as tarefas (get_task), para planejar com a missão atualizada.
 class ConsultarTarefas(Habilidade):
 
     nome = 'consultar_tarefas'
@@ -236,6 +239,7 @@ class ConsultarTarefas(Habilidade):
         return SUCCESS
 
 
+# Envia o plano: a ordem ótima das tarefas pendentes (modo da equipe) ou a do avaliador.
 class EnviarPlano(Comando):
 
     nome = 'enviar_plano'
@@ -274,6 +278,7 @@ class EnviarPlano(Comando):
         return SUCCESS
 
 
+# Confirma o replanejamento (replan_ack) depois do evento dinâmico.
 class ConfirmarReplanejamento(Comando):
 
     nome = 'confirmar_replanejamento'
@@ -300,6 +305,7 @@ class ConfirmarReplanejamento(Comando):
             self.ctx.log.error(f'Replanejamento: {m.descrever(evento)}')
         return self.concluir()
 
+    # Marca o plano da fase atual como em dia (e o replanejamento como feito).
     def concluir(self):
         self.ctx.fase_planejada = self.fase
         if self.fase == 'DYNAMIC':
@@ -307,6 +313,7 @@ class ConfirmarReplanejamento(Comando):
         return SUCCESS
 
 
+# Escolhe a próxima tarefa liberada do plano; sem nenhuma, espera fora das faixas.
 class EscolherTarefa(Habilidade):
 
     nome = 'escolher_tarefa'
@@ -351,6 +358,7 @@ class EscolherTarefa(Habilidade):
             self.ctx.nav.cancelar()
 
 
+# Pede ao avaliador para acompanhar a chegada à estação da tarefa (navigate).
 class PedirNavegacao(Comando):
 
     nome = 'pedir_navegacao'
@@ -424,6 +432,7 @@ class PrepararNovaTentativa(Habilidade):
             self.ctx.nav.cancelar()
 
 
+# Leva o robô à estação (ponto de aproximação ou exato) e trata as falhas do navegador.
 class IrAteEstacao(Habilidade):
 
     def __init__(self, ctx, exato=False):
@@ -502,6 +511,7 @@ class IrAteEstacao(Habilidade):
             self.ctx.nav.cancelar()
 
 
+# Espera o ARRIVED do avaliador depois de o robô chegar (até ESPERA_ARRIVED s).
 class EsperarChegada(Habilidade):
 
     nome = 'esperar_chegada'
@@ -519,6 +529,7 @@ class EsperarChegada(Habilidade):
         return RUNNING
 
 
+# Conclui a tarefa (complete) e espera o TASK_COMPLETED.
 class Concluir(Comando):
 
     nome = 'concluir'

@@ -65,6 +65,7 @@ class Observador(Node):
         self.get_task = self.create_client(Trigger, '/challenge04/get_task')
         self.zerar()
 
+    # Esquece o que sabia da rodada anterior.
     def zerar(self):
         self.iniciou = False
         self.fim = None
@@ -121,10 +122,12 @@ def limpar():
     time.sleep(3.0)
 
 
+# Diz se já há um gzserver rodando.
 def gazebo_aberto():
     return subprocess.run(['pgrep', '-x', 'gzserver'], capture_output=True).returncode == 0
 
 
+# Faz as rodadas: sobe a arena e a solução, mede, anota e fecha tudo.
 class MedirRodadas:
 
     def __init__(self, no, executor):
@@ -216,6 +219,7 @@ class MedirRodadas:
             for _, n, x, y, _, quem in medidor.contatos)
         return linha
 
+    # Faz as rodadas (refazendo uma vez a que não começa) e mostra a tabela.
     def executar(self):
         if gazebo_aberto():
             self.log.error('Já há um Gazebo aberto: feche-o antes (pkill -x gzserver).')
@@ -256,6 +260,7 @@ class MedirRodadas:
 
     # Tabela em Markdown (para o README) e um resumo.
     def tabela(self, linhas):
+        # Número com vírgula decimal ('-' se não houver).
         def num(valor, casas=2):
             return '-' if valor is None else f'{valor:.{casas}f}'.replace('.', ',')
 

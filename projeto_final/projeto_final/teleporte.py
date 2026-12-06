@@ -21,6 +21,7 @@ from gazebo_msgs.srv import SetEntityState
 ALTURA_PADRAO = 0.05
 
 
+# Teleporta o robô no Gazebo (só testes) e acompanha a pose verdadeira dele.
 class Teleporte:
 
     # Cria o cliente do serviço e acompanha a pose verdadeira do robô.
