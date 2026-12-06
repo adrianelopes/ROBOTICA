@@ -10,6 +10,9 @@
 #   arena_mapeamento.yaml  sem obstáculos móveis, estações fixas (issue 03)
 #   arena_navegacao.yaml   sem obstáculos móveis, estações sorteadas (issue 04)
 #   arena_obstaculos.yaml  com obstáculos móveis, estações sorteadas (issue 05)
+#   arena_tarefa_teleporte.yaml  sem obstáculos, sorteio, evento dinâmico e plano da
+#                          equipe: teste do protocolo com teleporte (issues 06 e 07)
+#   arena_tarefa.yaml      a prova completa: obstáculos, sorteio, evento e plano (issue 07)
 #
 # Uso: ros2 launch projeto_final arena_teste.launch.py perfil:=arena_navegacao.yaml
 

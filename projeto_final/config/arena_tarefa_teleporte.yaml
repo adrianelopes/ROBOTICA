@@ -1,0 +1,28 @@
+# Mudanças na arena do professor para TESTAR O PROTOCOLO COM TELEPORTE (issues 06 e 07).
+#
+# Usado pelo arena_teste.launch.py, que junta este arquivo com o challenge.yaml
+# original (o professor pede configuração por YAML, não pela linha de comando).
+# O robô vai às estações por /gazebo/set_entity_state, sem Nav2: os obstáculos
+# móveis ficam desligados para não baterem no robô teletransportado.
+
+challenge:
+  # A equipe envia o plano e o replanejamento (o padrão do professor é false,
+  # em que o avaliador escolhe a ordem). O cliente e a árvore tratam os dois modos.
+  require_plan_submission: true
+
+simulation:
+  mapping_mode: false
+
+dynamic_obstacles:
+  enabled: false
+
+mission:
+  # Estações e tarefas sorteadas como na avaliação oficial.
+  randomize: true
+  random_seed: -1               # -1 = sorteio novo a cada execução; >= 0 repete
+  position_jitter_m: 0.25
+
+dynamic_event:
+  # Bloqueio de uma PACK, entregas redirecionadas e T6/T7.
+  enabled: true
+  delay_sec: 45.0
