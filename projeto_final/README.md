@@ -771,3 +771,41 @@ Resultados anteriores, com a versão em `py_trees` (mesmas folhas):
 RACK_D). Nesse trecho a árvore só tinha mandado um objetivo ao Nav2 e não interferiu. Quem
 dirigiu foi o Nav2 com o rastreador. Na 2ª rodada não houve contato (folga mínima de 0,18 m,
 com o drum_1). Vale repetir mais rodadas e, se o contato voltar, rever o desvio local.
+
+## Ordem ótima e replanejamento (issue 08)
+
+Os pontos de planejamento (8), sequência (5) e replanejamento (6) dependem disto. Tudo já
+está no cliente do avaliador (issue 06) e na árvore (issue 07):
+
+| O que a issue pede | Onde está |
+|---|---|
+| Menor rota respeitando as dependências | `missao.ordem_otima`: programação dinâmica sobre os subconjuntos de tarefas, com as distâncias em linha reta entre estações, como o avaliador calcula a rota de referência |
+| `submit_plan` logo após o `start` | Na árvore, "Replanejar" roda logo depois de "Iniciar prova" (o plano sai menos de 1 s depois do `STARTED`) |
+| No `DYNAMIC_CHANGE`, cancelar o destino na PACK bloqueada | "Replanejar" vem antes da tarefa num `ReactiveFallback`: quando o plano deixa de estar em dia, a tarefa em andamento é interrompida e o objetivo do navegador é cancelado |
+| Novo plano com T6 e T7 e depois o `replan_ack` | "Refazer plano": `get_task`, `submit_plan` (calculado da posição atual, com as entregas redirecionadas) e `replan_ack` |
+| Nunca pedir navegação para a estação bloqueada | A tarefa é escolhida sem as estações bloqueadas, e "Pedir navegação" confere de novo antes de cada `navigate` |
+
+A PACK bloqueada é a PACK_A no modo estático e é sorteada no modo aleatório: a árvore trata
+as duas.
+
+**Por que nunca pedir navegação para a estação bloqueada:** o avaliador marca
+`blocked_navigation_attempt` no primeiro `navigate` para ela, e isso zera os 6 pontos de
+"Replanejamento dinâmico" de vez, mesmo que o novo plano seja aceito depois.
+
+**Teste** (`test/test_replanejamento.py`): o caso mais delicado, o evento chegando **com o
+robô a caminho da PACK que vai ser bloqueada**. O Gazebo de mentira dispara o evento no meio
+da primeira ida à PACK_A, e o teste confere que a árvore:
+- interrompe a ida (a entrega em andamento teve 2 objetivos: o cancelado e o novo);
+- faz as entregas na PACK_B (redirecionadas) e termina T1 a T7;
+- não recebe nenhuma recusa, nunca pede `navigate` para a PACK_A e ganha os 6 pontos de
+  replanejamento e os 5 de sequência.
+
+Roda nas duas versões da árvore (BehaviorTree.CPP e a reserva em `py_trees`).
+
+Com a interrupção desligada (árvore sem o `ReactiveFallback`), o placar ainda teria os 6
+pontos: o avaliador apaga o alvo bloqueado e a árvore acaba se corrigindo. Mas o robô
+termina a ida inútil e só depois replaneja, e a prova levou o dobro do tempo no teste.
+Interromper economiza tempo, e é isso que o teste confere.
+
+Resultados no Gazebo: em todas as rodadas registradas acima (issues 06 e 07), planejamento
+8 de 8, sequência 5 de 5 e replanejamento 6 de 6.
