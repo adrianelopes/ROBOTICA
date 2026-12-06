@@ -388,9 +388,11 @@ ros2 run projeto_final testar_estacoes --ros-args -p use_sim_time:=true
 No RViz, o botão **2D Goal Pose** também manda o robô a qualquer ponto do mapa.
 
 O `testar_estacoes` lê as coordenadas **efetivas** das estações em `/challenge04/mission` e
-manda o Nav2 ao ponto de aproximação de cada uma. A distância final é medida até a
-**estação** (como faz o avaliador), pela pose verdadeira do Gazebo. Uma estação só conta como "ok" se o
-Nav2 concluir e a distância real ficar abaixo de 0,65 m; depois de 120 s de simulação
+manda o Nav2 ao ponto de aproximação de cada uma. A distância é medida até a
+**estação**, pela pose verdadeira do Gazebo, como faz o avaliador: vale a **menor** distância do
+trecho, porque o avaliador trava o `ARRIVED` na primeira vez que o robô passa a menos de 0,65 m
+(a tabela mostra também a final). Uma estação só conta como "ok" se o
+Nav2 concluir e essa distância real ficar abaixo de 0,65 m; depois de 120 s de simulação
 (`tempo_max_estacao`) ele desiste e marca "tempo esgotado". Ele usa essa pose só para medir, como
 faz o avaliador; o robô navega só com o Nav2 e os EKFs. Para repetir um sorteio, troque
 `random_seed: -1` por um número no `config/arena_navegacao.yaml` e recompile.
@@ -409,3 +411,122 @@ Resultado com as rodas no centro do chassis (4 sorteios, 7 voltas completas, `es
 O pior caso da conta acima (0,20 + 0,25 + 0,17) pode passar um pouco de 0,65 m; até agora
 nenhuma chegada passou de 0,43 m. A árvore da tarefa (issue 07) deve tratar o caso de o
 Nav2 terminar sem o avaliador mandar `ARRIVED`.
+
+## Obstáculos móveis (issue 05)
+
+O professor põe três obstáculos que andam sem parar para o robô (dois carrinhos e um tambor,
+teletransportados a 10 Hz). O README dele exige que eles sejam detectados **pelo
+`LaserScan`**; o tópico de estado deles é só diagnóstico. Aqui o robô usa **só o lidar**: nem
+o estado nem o `dynamic_obstacles.json` entram na navegação (o JSON só é lido pelo
+`medir_colisoes`, que mede a folga para avaliar, como o `erro_pose` da issue 02).
+
+**Como funciona** (`rastreador_obstaculos`, sobe com o `navegacao.launch.py`):
+1. **Só o que não é galpão:** cada leitura do lidar é passada para o frame `map` (pela TF no
+   instante exato do scan) e os pontos a menos de 0,25 m de algo do mapa são descartados.
+2. **Grupos e rastreamento:** os pontos que sobram viram grupos, e cada grupo é associado a um
+   obstáculo rastreado (filtro alfa-beta no frame `odom`).
+3. **Móvel só com certeza:** um obstáculo só vira "móvel" depois de visto 4 vezes, por 0,8 s,
+   com velocidade entre 0,15 e 1,0 m/s e deslocamento de 0,2 m em 1 s. Antes dessas
+   condições, o balanço da pose do EKF fazia um carrinho parado parecer andar a 0,2 m/s.
+4. **Previsão no costmap:** onde cada móvel vai estar nos próximos 2 s é publicado como nuvem
+   de pontos (`/obstaculos_moveis/previsao`) e marcado pela camada `previsao_layer` dos dois
+   costmaps. Uma leitura falsa de 360° (`/obstaculos_moveis/limpar`) apaga a previsão
+   antiga a cada ciclo. Não se marca previsão a menos de 0,32 m do centro do robô: senão a
+   borda dela caía embaixo dele e o DWB achava toda trajetória em colisão. Para um obstáculo
+   que está numa faixa já conhecida (item 5), a previsão termina onde ele sairia da faixa.
+   Na ponta ele dá meia-volta, e a reta prevista além dela virava uma parede que deixava o
+   robô esperando colado na ponta, onde foi atingido.
+5. **Faixas aprendidas:** por onde o lidar já viu um móvel passar vira "faixa"
+   (`/obstaculos_moveis/faixas`, mesma grade do mapa de navegação). O `KeepoutFilter` do
+   costmap global dá a elas custo alto, mas sem bloquear (229 de 254), com uma borda de
+   0,25 m de custo menor. Assim o planejador não anda ao longo delas e as atravessa **de
+   frente**, pelo caminho mais curto. O lidar só vê 180° à frente: atravessando de frente,
+   ele vê os dois sentidos da faixa. Na diagonal, o carrinho chegava pela traseira do robô
+   sem ser visto.
+6. **Costmap global sem rastro:** a camada de obstáculos do global recebe o
+   `/obstaculos_moveis/scan_fixo` (o scan sem os feixes que batem nos móveis). Com o
+   `/scan`, cada posição vista de um carrinho ficava marcada até um raio do lidar passar por
+   ela de novo. Com o robô de costas, o rastro ficava em cima do PACK_A e o planejador não
+   chegava lá por quase um minuto. O costmap local continua com o `/scan` bruto.
+
+**Outros ajustes do Nav2:**
+- **`tolerance` do planejador: 0,5 → 0,1 m.** Com 0,5, se um móvel ocupava o objetivo, o NavFn
+  planejava até um ponto livre a até 0,5 m e o Nav2 dava "chegou" a 0,78 m da estação.
+- **`server_timeout` de 1 s** para limpar os costmaps na árvore (o padrão é 20 ms). Com o
+  filtro, limpar o global também reinicia o filtro. Com a CPU cheia, a chamada passava de 20 ms
+  e a navegação inteira era abortada.
+- **`default_server_timeout` do `bt_navigator`: 20 → 200 ms.** Com a CPU cheia, o planejador
+  demorava a aceitar o pedido e o controlador seguia o caminho antigo, já terminado. O Nav2
+  dava "chegou" na hora, a 2,5 m da estação.
+
+**O que quem manda o robô precisa fazer** (hoje no `testar_estacoes`; a árvore da issue 07
+deve repetir):
+- **Desconfiar do "chegou".** Se a pose do EKF está a mais de 0,5 m do objetivo, conta como
+  falha (é o caso do caminho antigo acima).
+- **Tentar de novo quando o Nav2 desiste.** Ele desiste quando um móvel ocupa o objetivo ou o
+  único caminho. Antes de mandar de novo, espera 2 s, fora de faixa.
+- **Não ficar parado numa faixa.** O PACK_A fica na borda da faixa do carrinho do corredor
+  central, e ele bateu no robô parado ali. Por isso:
+  - se a estação está numa faixa, a navegação é cancelada assim que a pose do EKF chega a
+    0,45 m da estação. Com 0,17 m de erro máximo do EKF, a distância real fica abaixo de
+    0,65 m e o avaliador já marcou a chegada;
+  - depois disso o robô vai para o **refúgio**: o ponto livre mais perto, fora das faixas
+    (`aproximacao.refugio`);
+  - se, durante a navegação, o robô fica numa faixa 3 s sem sair de um raio de 0,25 m, ou
+    8 s seguidos, a navegação é cancelada e ele vai para o refúgio antes de tentar de novo.
+    Isso cobre as recuperações do próprio Nav2 (girar, esperar, ré), que acontecem onde o
+    robô estiver. Um tambor chegou pelo lado cego enquanto o robô girava na ponta da faixa
+    dele.
+
+  Tudo isso usa a pose do EKF, não a verdadeira.
+
+### Testar com os obstáculos
+
+```bash
+# T1: arena com obstáculos móveis e estações sorteadas
+ros2 launch projeto_final arena_teste.launch.py perfil:=arena_obstaculos.yaml
+# T2: robô + localização + Nav2 + rastreador + RViz
+ros2 launch projeto_final navegacao.launch.py
+# T3: mede a folga até os obstáculos (Ctrl+C mostra o resumo)
+ros2 run projeto_final medir_colisoes --ros-args -p use_sim_time:=true
+# T4: dá a partida nos obstáculos e visita as 8 estações
+ros2 run projeto_final testar_estacoes --ros-args -p use_sim_time:=true -p iniciar_prova:=true
+```
+
+- Os obstáculos só começam a andar depois do serviço `/challenge04/start`. É ele que o
+  `iniciar_prova:=true` chama (`ros2 service call /challenge04/start std_srvs/srv/Trigger`
+  faz o mesmo).
+- O `medir_colisoes` usa o contorno real do robô (não o footprint do Nav2) e as medidas
+  dos obstáculos no JSON do professor. Cada contato vem com quem foi ao encontro de quem:
+  "robô avançou" ou "obstáculo veio".
+- No RViz aparecem a previsão (laranja) e as faixas aprendidas.
+- `navegacao.launch.py rastreador:=false` desliga a previsão e as faixas (o rastreador só
+  repassa o `/scan`), para comparar.
+
+Resultado (estações sorteadas, duas voltas por rodada, `escala_ruido:=1.0`):
+
+| Medida | Sem rastreador (issue 04) | Com rastreador (versão final) |
+|---|---|---|
+| Rodadas / voltas | 3 / 6 | 3 / 6 (seguidas) |
+| Chegadas a menos de 0,65 m | 48 de 48 | 48 de 48 |
+| Contatos com obstáculos móveis | 6 (todos com o cart_1) | 0 |
+| Menor distância real até a estação | - | média 0,30 m, máxima 0,52 m (PACK_A) |
+| Folga mínima: cart_1 / cart_2 / drum_1 | 0 (contato) | 0,21 / 0,59 / 0,03 m |
+| Tempo de uma volta (8 estações) | 67 a 76 s | 87 a 142 s |
+
+Antes da versão final, as rodadas intermediárias mostraram os casos tratados acima:
+- robô parado no PACK_A;
+- rastro do carrinho no costmap global;
+- caminho colado na faixa;
+- travessia na diagonal;
+- previsão além da ponta da faixa;
+- "chegou" falso com a CPU cheia.
+
+A volta ficou mais lenta porque o robô espera os obstáculos passarem e evita as faixas. A
+folga de 0,03 m com o drum_1 foi uma passagem rente, sem contato. O lidar só vê à frente,
+e o tambor é o mais difícil de ver chegando.
+
+**Se os nós ficarem parados ao subir** (o `map_server` não imprime nada e o Nav2 não ativa):
+é a memória compartilhada do FastDDS, que fica corrompida quando processos são mortos. Feche
+tudo e rode `fastdds shm clean` antes de subir de novo.
+

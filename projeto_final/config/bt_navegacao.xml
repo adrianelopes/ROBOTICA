@@ -5,9 +5,14 @@
   do Humble. Replaneja o caminho a 1 Hz e, se travar, tenta em rodízio:
   limpar os costmaps, girar, esperar e dar ré.
 
-  Única mudança: a ré (BackUp) caiu de 0,30 m para 0,10 m, porque o lidar só
-  vê 180 graus à frente e o robô dá ré às cegas. Girar (Spin) continua: é o
-  que faz o lidar olhar em volta.
+  Mudanças:
+  - A ré (BackUp) caiu de 0,30 m para 0,10 m, porque o lidar só vê 180 graus à
+    frente e o robô dá ré às cegas. Girar (Spin) continua: é o que faz o lidar
+    olhar em volta.
+  - (issue 05) Limpar os costmaps tem server_timeout de 1 s (o padrão é 20 ms).
+    Com o filtro das faixas, limpar o global também reinicia o filtro; com a CPU
+    cheia a chamada passava de 20 ms, o nó falhava e a navegação inteira era
+    abortada (14 vezes numa rodada).
 -->
 <root main_tree_to_execute="MainTree">
   <BehaviorTree ID="MainTree">
@@ -16,20 +21,20 @@
         <RateController hz="1.0">
           <RecoveryNode number_of_retries="1" name="ComputePathToPose">
             <ComputePathToPose goal="{goal}" path="{path}" planner_id="GridBased"/>
-            <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
+            <ClearEntireCostmap server_timeout="1000" name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
           </RecoveryNode>
         </RateController>
         <RecoveryNode number_of_retries="1" name="FollowPath">
           <FollowPath path="{path}" controller_id="FollowPath"/>
-          <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
+          <ClearEntireCostmap server_timeout="1000" name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>
         </RecoveryNode>
       </PipelineSequence>
       <ReactiveFallback name="RecoveryFallback">
         <GoalUpdated/>
         <RoundRobin name="RecoveryActions">
           <Sequence name="ClearingActions">
-            <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
-            <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
+            <ClearEntireCostmap server_timeout="1000" name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap"/>
+            <ClearEntireCostmap server_timeout="1000" name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap"/>
           </Sequence>
           <Spin spin_dist="1.57"/>
           <Wait wait_duration="5"/>

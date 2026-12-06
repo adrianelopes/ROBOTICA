@@ -9,6 +9,7 @@
 # Perfis:
 #   arena_mapeamento.yaml  sem obstáculos móveis, estações fixas (issue 03)
 #   arena_navegacao.yaml   sem obstáculos móveis, estações sorteadas (issue 04)
+#   arena_obstaculos.yaml  com obstáculos móveis, estações sorteadas (issue 05)
 #
 # Uso: ros2 launch projeto_final arena_teste.launch.py perfil:=arena_navegacao.yaml
 

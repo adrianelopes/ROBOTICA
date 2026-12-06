@@ -38,7 +38,10 @@ bt_navigator:
     robot_base_frame: chassis              # <- ajustado: link base do my_robot
     odom_topic: /odometry/filtered         # <- ajustado: odometria do ekf_local
     bt_loop_duration: 10
-    default_server_timeout: 20
+    # <- ajustado (20 ms; issue 05): com a CPU cheia, o planejador demorava mais de
+    # 20 ms para aceitar o pedido, o nó do BT falhava e o controlador seguia o
+    # caminho antigo, já terminado: "chegou" na hora, a 2,5 m da estação.
+    default_server_timeout: 200
     wait_for_service_timeout: 1000
     # O caminho completo da árvore (config/bt_navegacao.xml) é posto pelo navegacao.launch.py.
     default_nav_to_pose_bt_xml: ""
@@ -184,7 +187,7 @@ local_costmap:
       footprint_padding: 0.02
       # <- ajustado: lidar 2D (obstacle_layer no lugar do voxel_layer). Sem o mapa aqui:
       # ele viria deslocado pelo erro do EKF e engordaria os painéis (ver no topo).
-      plugins: ["obstacle_layer", "inflation_layer"]
+      plugins: ["obstacle_layer", "previsao_layer", "inflation_layer"]   # <- previsao_layer (issue 05)
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
         enabled: True
@@ -199,6 +202,33 @@ local_costmap:
           raytrace_min_range: 0.0
           obstacle_max_range: 4.0   # <- ajustado
           obstacle_min_range: 0.0
+      # <- novo (issue 05): onde os obstáculos móveis vão estar nos próximos 2 s,
+      # publicado pelo rastreador_obstaculos (só lidar). A cada leitura, a fonte
+      # "limpar" (360° em volta do robô) apaga a previsão anterior e a "previsao" marca
+      # a nova; assim a previsão não deixa rastro.
+      previsao_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        footprint_clearing_enabled: False
+        observation_sources: limpar previsao
+        limpar:
+          topic: /obstaculos_moveis/limpar
+          data_type: "LaserScan"
+          marking: False
+          clearing: True
+          raytrace_max_range: 5.5
+          raytrace_min_range: 0.0
+          max_obstacle_height: 2.0
+        previsao:
+          topic: /obstaculos_moveis/previsao
+          data_type: "PointCloud2"
+          sensor_frame: chassis     # alcance medido a partir do robô, não da origem do odom
+          marking: True
+          clearing: False
+          obstacle_max_range: 5.0
+          obstacle_min_range: 0.0
+          min_obstacle_height: 0.0
+          max_obstacle_height: 2.0
       # <- ajustado (3,0 e 0,55): custo cai rápido ao se afastar do obstáculo. Com o
       # decaimento lento, o vão das estantes inteiro ficava com custo quase máximo e o
       # DWB não distinguia as trajetórias (ficava indo e voltando).
@@ -221,7 +251,16 @@ global_costmap:
       footprint_padding: 0.02
       resolution: 0.05
       track_unknown_space: true
-      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      plugins: ["static_layer", "obstacle_layer", "previsao_layer", "inflation_layer"]   # <- previsao_layer (issue 05)
+      # <- novo (issue 05): faixas por onde o rastreador viu obstáculos móveis passarem
+      # ganham custo médio (não bloqueiam). O planejador as atravessa pelo lado mais
+      # curto em vez de andar ao longo delas, onde um carrinho chega por trás do robô
+      # (o lidar só vê 180° à frente). A máscara vem do rastreador_obstaculos.
+      filters: ["faixas_filter"]
+      faixas_filter:
+        plugin: "nav2_costmap_2d::KeepoutFilter"
+        enabled: True
+        filter_info_topic: /filtro_faixas_info
       static_layer:
         plugin: "nav2_costmap_2d::StaticLayer"
         map_subscribe_transient_local: True
@@ -230,7 +269,12 @@ global_costmap:
         enabled: True
         observation_sources: scan
         scan:
-          topic: /scan
+          # <- ajustado (issue 05): o scan sem os obstáculos móveis (rastreador_obstaculos).
+          # Com o /scan, cada posição vista de um carrinho ficava marcada até um raio
+          # do lidar passar por ela de novo; com o robô de costas, o rastro ficava no
+          # PACK_A e o planejador não chegava lá por quase um minuto. Os móveis entram
+          # no costmap global só pela previsão; o local continua com o /scan bruto.
+          topic: /obstaculos_moveis/scan_fixo
           max_obstacle_height: 2.0
           clearing: True
           marking: True
@@ -239,6 +283,31 @@ global_costmap:
           raytrace_min_range: 0.0
           obstacle_max_range: 5.0   # <- ajustado
           obstacle_min_range: 0.0
+      # <- novo (issue 05): a mesma previsão do costmap local, para o planejador
+      # já traçar o caminho por fora de onde o obstáculo vai passar.
+      previsao_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        footprint_clearing_enabled: False
+        observation_sources: limpar previsao
+        limpar:
+          topic: /obstaculos_moveis/limpar
+          data_type: "LaserScan"
+          marking: False
+          clearing: True
+          raytrace_max_range: 5.5
+          raytrace_min_range: 0.0
+          max_obstacle_height: 2.0
+        previsao:
+          topic: /obstaculos_moveis/previsao
+          data_type: "PointCloud2"
+          sensor_frame: chassis     # alcance medido a partir do robô, não da origem do odom
+          marking: True
+          clearing: False
+          obstacle_max_range: 5.0
+          obstacle_min_range: 0.0
+          min_obstacle_height: 0.0
+          max_obstacle_height: 2.0
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0
@@ -258,7 +327,10 @@ planner_server:
     planner_plugins: ["GridBased"]
     GridBased:
       plugin: "nav2_navfn_planner/NavfnPlanner"
-      tolerance: 0.5      # se o ponto pedido estiver ocupado, aceita o livre mais perto
+      # <- ajustado (0,5; issue 05): com 0,5, se um obstáculo móvel ocupava o objetivo,
+      # o NavFn planejava até um ponto livre a até 0,5 m e o Nav2 dava "chegou" a
+      # 0,78 m da estação. Agora ele falha e quem pediu espera e tenta de novo.
+      tolerance: 0.1
       use_astar: false
       allow_unknown: true
 
@@ -324,3 +396,14 @@ velocity_smoother:
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
     velocity_timeout: 1.0
+
+# <- novo (issue 05): diz ao KeepoutFilter do costmap global onde está a máscara
+# das faixas de obstáculos móveis (publicada pelo rastreador_obstaculos).
+filtro_faixas:
+  ros__parameters:
+    use_sim_time: True
+    type: 0                     # 0 = keepout
+    filter_info_topic: /filtro_faixas_info
+    mask_topic: /obstaculos_moveis/faixas
+    base: 0.0
+    multiplier: 1.0

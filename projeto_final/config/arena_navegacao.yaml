@@ -3,7 +3,7 @@
 # Usado pelo arena_teste.launch.py, que junta este arquivo com o
 # challenge.yaml original (o professor pede configuração por YAML, não pela
 # linha de comando). Para os obstáculos móveis (issue 05), use o
-# arena.launch.py do professor direto.
+# perfil arena_obstaculos.yaml.
 
 simulation:
   mapping_mode: false

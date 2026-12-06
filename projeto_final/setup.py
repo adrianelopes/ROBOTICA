@@ -47,6 +47,8 @@ setup(
             'conferir_mapa = projeto_final.conferir_mapa:main',
             'mapa_navegacao = projeto_final.mapa_navegacao:main',
             'testar_estacoes = projeto_final.testar_estacoes:main',
+            'medir_colisoes = projeto_final.medir_colisoes:main',
+            'rastreador_obstaculos = projeto_final.rastreador_obstaculos:main',
         ],
     },
 )

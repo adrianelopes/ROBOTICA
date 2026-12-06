@@ -1,0 +1,26 @@
+# Mudanças na arena do professor para TESTAR O DESVIO DE OBSTÁCULOS (issue 05).
+#
+# Usado pelo arena_teste.launch.py, que junta este arquivo com o
+# challenge.yaml original (o professor pede configuração por YAML, não pela
+# linha de comando).
+#
+# Os três obstáculos móveis (cart_1, cart_2 e drum_1) só começam a andar
+# quando alguém chama /challenge04/start: rode o testar_estacoes com
+# -p iniciar_prova:=true.
+
+simulation:
+  mapping_mode: false
+
+dynamic_obstacles:
+  # Os três obstáculos móveis, como na avaliação oficial.
+  enabled: true
+
+mission:
+  # Estações sorteadas como na avaliação oficial (até 0,25 m; HOME fica fixa).
+  randomize: true
+  random_seed: -1               # -1 = sorteio novo a cada execução; >= 0 repete
+  position_jitter_m: 0.25
+
+dynamic_event:
+  # O evento logístico é da issue 07.
+  enabled: false
