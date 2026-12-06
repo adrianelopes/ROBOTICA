@@ -52,6 +52,7 @@ setup(
             'cliente_avaliador = projeto_final.cliente_avaliador:main',
             'arvore_tarefa = projeto_final.arvore_tarefa:main',
             'habilidades_tarefa = projeto_final.habilidades:main',
+            'medir_rodadas = projeto_final.medir_rodadas:main',
         ],
     },
 )

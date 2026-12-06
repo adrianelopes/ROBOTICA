@@ -476,3 +476,65 @@ def test_previsao_para_na_ponta_da_faixa():
     cortada = r.previsao(0.0, horizonte=2.0, na_faixa=lambda x, y: x <= 0.3)
     assert max(x for x, _ in livre) > 1.0
     assert max(x for x, _ in cortada) <= 0.3 + 0.3 + 0.05
+
+
+# ---------------- Issue 09: integração ----------------
+
+# O DDS às vezes perde a resposta do get_state. O navegador pergunta de novo depois do
+# prazo, em vez de esperar para sempre (a árvore ficava em "Esperando a navegação").
+def test_navegador_pergunta_de_novo_se_a_resposta_se_perde(monkeypatch):
+    import pytest
+    pytest.importorskip('nav2_msgs')
+    import sys
+    sys.path.insert(0, str(RAIZ))
+    from projeto_final import navegador as nav_mod
+
+    class Futuro:
+        def __init__(self, resposta=None):
+            self.resposta = resposta
+
+        def done(self):
+            return self.resposta is not None
+
+        def result(self):
+            return self.resposta
+
+    class Cliente:
+        def __init__(self, respostas):
+            self.respostas, self.pedidos, self.removidos = list(respostas), 0, 0
+
+        def service_is_ready(self):
+            return True
+
+        def call_async(self, _):
+            self.pedidos += 1
+            return Futuro(self.respostas.pop(0))
+
+        def remove_pending_request(self, _):
+            self.removidos += 1
+
+    class Ativo:
+        class current_state:
+            label = 'active'
+
+    class Acao:
+        def server_is_ready(self):
+            return True
+
+    agora = [100.0]
+    monkeypatch.setattr(nav_mod.NavegadorNav2, '_agora_parede', staticmethod(lambda: agora[0]))
+    nav = object.__new__(nav_mod.NavegadorNav2)
+    # 1ª resposta se perde (nunca chega); a 2ª diz "active".
+    clientes = {nome: Cliente([None, Ativo()]) for nome in nav_mod.NOS_NAV2}
+    nav._estados, nav._consultas, nav._ativos, nav.acao = clientes, {}, set(), Acao()
+    nav.pose = lambda: (0.0, 0.0)
+    assert not nav.pronto()                      # perguntou
+    agora[0] += nav_mod.ESPERA_GET_STATE - 0.5
+    assert not nav.pronto()                      # ainda dentro do prazo: não pergunta de novo
+    assert all(c.pedidos == 1 for c in clientes.values())
+    agora[0] += 1.0
+    assert not nav.pronto()                      # prazo vencido: desiste da pergunta perdida
+    assert all(c.removidos == 1 for c in clientes.values())
+    assert not nav.pronto()                      # pergunta de novo
+    assert nav.pronto()                          # resposta "active" lida
+    assert all(c.pedidos == 2 for c in clientes.values())

@@ -15,6 +15,7 @@
 # 'falhou'), cancelar(), na_faixa(x, y, raio) e refugio(x, y).
 
 import math
+import time
 
 from action_msgs.msg import GoalStatus
 from geometry_msgs.msg import PoseStamped
@@ -35,6 +36,8 @@ from .teleporte import Teleporte
 ESPERA_APOS_CANCELAR = 0.5
 # Nós do Nav2 que precisam estar "active" (sem AMCL, o localizador é o map_server).
 NOS_NAV2 = ('map_server', 'bt_navigator')
+# Prazo (s, de parede) da resposta de cada pergunta "o nó está ativo?".
+ESPERA_GET_STATE = 2.0
 
 
 class NavegadorNav2:
@@ -64,20 +67,29 @@ class NavegadorNav2:
     # ---------- prontidão ----------
 
     # Nav2 ativo, ação disponível e pose do EKF existindo. Consulta o estado dos
-    # nós sem bloquear (cada chamada só olha a resposta da anterior).
+    # nós sem bloquear (cada chamada só olha a resposta da anterior). Cada pergunta
+    # tem prazo (ESPERA_GET_STATE) e é repetida: o DDS às vezes perde a resposta
+    # ("failed to send response to /bt_navigator/get_state"), e sem prazo a árvore
+    # ficava esperando para sempre com o Nav2 já ativo (issue 09).
     def pronto(self):
+        agora = self._agora_parede()
         for nome, cliente in self._estados.items():
             if nome in self._ativos:
                 continue
-            futuro = self._consultas.get(nome)
-            if futuro is None:
+            consulta = self._consultas.get(nome)
+            if consulta is None:
                 if cliente.service_is_ready():
-                    self._consultas[nome] = cliente.call_async(GetState.Request())
-            elif futuro.done():
+                    self._consultas[nome] = (cliente.call_async(GetState.Request()), agora)
+                continue
+            futuro, desde = consulta
+            if futuro.done():
                 del self._consultas[nome]
                 resposta = futuro.result()
                 if resposta is not None and resposta.current_state.label == 'active':
                     self._ativos.add(nome)
+            elif agora - desde > ESPERA_GET_STATE:
+                cliente.remove_pending_request(futuro)
+                del self._consultas[nome]
         return (len(self._ativos) == len(NOS_NAV2) and self.acao.server_is_ready()
                 and self.pose() is not None)
 
@@ -137,6 +149,11 @@ class NavegadorNav2:
 
     def _agora(self):
         return self.no.get_clock().now().nanoseconds * 1e-9
+
+    # Tempo de parede: o relógio da simulação ainda pode estar parado no começo.
+    @staticmethod
+    def _agora_parede():
+        return time.monotonic()
 
     def _enviar_pendente(self):
         if self._pendente is not None and (

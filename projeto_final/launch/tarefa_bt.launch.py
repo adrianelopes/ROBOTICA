@@ -11,9 +11,11 @@
 # estações por /gazebo/set_entity_state (teste sem Nav2, como a issue 07 pede).
 #
 # Uso: ros2 launch projeto_final tarefa_bt.launch.py [navegacao:=teleporte] [groot:=false]
+# (fechar_no_fim:=false deixa o launch aberto depois da prova; o solucao.launch.py usa isso)
 
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, EmitEvent, RegisterEventHandler
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
@@ -21,7 +23,8 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
-# Os dois nós; quando as habilidades terminam (fim da prova), o launch fecha.
+# Os dois nós; quando as habilidades terminam (fim da prova), o launch fecha
+# (se fechar_no_fim for true).
 def generate_launch_description():
     habilidades = Node(
         package='projeto_final', executable='habilidades_tarefa', name='habilidades_tarefa',
@@ -47,8 +50,11 @@ def generate_launch_description():
                               description='Publica a árvore para o monitor do Groot'),
         DeclareLaunchArgument('transicoes', default_value='false',
                               description='Mostra cada mudança de estado dos nós da árvore'),
+        DeclareLaunchArgument('fechar_no_fim', default_value='true',
+                              description='Fecha o launch quando a prova termina'),
         habilidades,
         arvore,
         RegisterEventHandler(OnProcessExit(
-            target_action=habilidades, on_exit=[EmitEvent(event=Shutdown())])),
+            target_action=habilidades, on_exit=[EmitEvent(event=Shutdown())]),
+            condition=IfCondition(LaunchConfiguration('fechar_no_fim'))),
     ])
