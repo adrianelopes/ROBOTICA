@@ -86,6 +86,7 @@ def pose2d(t: TransformStamped):
             quaternion_para_rpy(r.x, r.y, r.z, r.w)[2])
 
 
+# Nó do rastreador: lidar -> obstáculos móveis -> previsão, faixas e scan sem eles.
 class RastreadorObstaculos(Node):
 
     # Carrega o mapa, prepara a distância até o galpão e liga /scan, TF e saídas.

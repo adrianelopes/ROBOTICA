@@ -16,6 +16,7 @@ from sensor_msgs.msg import Imu
 from .ruido import perturbar_quaternion
 
 
+# Nó que soma ruído na orientação da IMU e preenche as covariâncias.
 class ImuOrientacao(Node):
 
     # Lê os parâmetros (tópicos e tamanho do ruído) e liga entrada e saída.

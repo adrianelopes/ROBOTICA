@@ -77,6 +77,7 @@ def compor(a, b):
     return x, y, a[2] + b[2]
 
 
+# O mapa do galpão, com a distância de cada célula até o que é fixo (paredes, estantes).
 class MapaGalpao:
 
     # "grade" é a imagem do mapa (linha 0 no topo): 0 ocupado, 254 livre, 205
@@ -166,6 +167,7 @@ def centro_e_raio(grupo):
     return cx, cy, max(math.hypot(p[0] - cx, p[1] - cy) for p in grupo)
 
 
+# Um obstáculo acompanhado pelo lidar: posição e velocidade filtradas (alfa-beta).
 class Obstaculo:
 
     # Começa parado na primeira posição vista.
@@ -222,6 +224,7 @@ class Obstaculo:
             self.movel = False
 
 
+# Associa os grupos de cada leitura aos obstáculos acompanhados e prevê os móveis.
 class Rastreador:
 
     def __init__(self):
