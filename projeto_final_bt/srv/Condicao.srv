@@ -1,0 +1,4 @@
+# Uma condição da árvore (issue 07): "prova_terminada", "plano_em_dia" ou "ja_chegou".
+string nome
+---
+bool verdadeira

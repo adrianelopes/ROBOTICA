@@ -1,0 +1,10 @@
+# Uma habilidade da tarefa (issue 07), executada pelo nó habilidades_tarefa
+# (projeto_final/habilidades.py). "nome" é a habilidade, por exemplo
+# "pedir_navegacao" ou "ir_ate_estacao". Cancelar o objetivo interrompe a
+# habilidade (e o objetivo do Nav2, se houver).
+string nome
+---
+bool sucesso
+string detalhe
+---
+string detalhe
