@@ -23,6 +23,7 @@ import time
 
 from ament_index_python.packages import get_package_share_directory
 from gazebo_msgs.msg import ModelStates
+from lifecycle_msgs.srv import GetState
 from geometry_msgs.msg import PoseStamped
 from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
 import rclpy
@@ -92,6 +93,21 @@ class TestarEstacoes(BasicNavigator):
         objetivo.pose.orientation.w = 1.0
         return objetivo
 
+    # Espera um nó do Nav2 ficar "active". Substitui o waitUntilNav2Active do
+    # BasicNavigator, que espera a resposta do get_state sem prazo: se ela se
+    # perde logo depois de o Nav2 subir, ele trava para sempre (aconteceu num
+    # teste). Aqui cada pedido tem prazo e é repetido até o nó responder.
+    def _esperar_ativo(self, nome):
+        cliente = self.create_client(GetState, f'{nome}/get_state')
+        while rclpy.ok():
+            if cliente.wait_for_service(timeout_sec=1.0):
+                futuro = cliente.call_async(GetState.Request())
+                rclpy.spin_until_future_complete(self, futuro, timeout_sec=2.0)
+                if futuro.done() and futuro.result().current_state.label == 'active':
+                    break
+            self.info(f'Esperando {nome} ficar ativo ...')
+        self.destroy_client(cliente)
+
     # Segundos de simulação desde "inicio".
     def _segundos_desde(self, inicio):
         return (self.get_clock().now() - inicio).nanoseconds * 1e-9
@@ -135,7 +151,13 @@ class TestarEstacoes(BasicNavigator):
         semente = self.cenario.get('seed')
         self.info(f'Cenário {self.cenario.get("mode", "?")}, semente {semente}.')
         # Sem AMCL: o "localizador" que precisa estar ativo é o map_server.
-        self.waitUntilNav2Active(localizer='map_server')
+        for nome in ('map_server', 'bt_navigator'):
+            self._esperar_ativo(nome)
+        # Com use_sim_time o relógio vale 0 até chegar o primeiro /clock; medir o
+        # tempo antes disso dava "103 s" num trecho de 7 s (e podia estourar o tempo_max).
+        while rclpy.ok() and self.get_clock().now().nanoseconds == 0:
+            rclpy.spin_once(self, timeout_sec=0.1)
+        self.info('Nav2 ativo.')
 
         linhas = []
         for nome in self.ordem:

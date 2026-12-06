@@ -46,6 +46,7 @@
   <exec_depend>nav2_common</exec_depend>
   <exec_depend>nav2_lifecycle_manager</exec_depend>
   <exec_depend>nav2_simple_commander</exec_depend>
+  <exec_depend>lifecycle_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>aws_robomaker_small_warehouse_world</exec_depend>
   <!-- arena, estações e avaliador (clonado do repositório do professor) -->

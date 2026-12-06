@@ -133,16 +133,31 @@ ros2 run projeto_final percurso_teste --ros-args -p voltas:=2
 O `percurso_teste` dirige usando a pose verdadeira do Gazebo: é só uma ferramenta de teste,
 não deve ser usado no desafio. O `erro_pose` também usa a pose verdadeira, só para avaliar.
 
-Resultado com `escala_ruido:=1.0` (2 voltas, cerca de 2 minutos):
+Resultado com `escala_ruido:=1.0` (2 voltas, cerca de 2 minutos), já com as rodas no centro
+do chassis (ver abaixo):
 
 | Estimativa | Erro médio | Erro máximo | 1ª volta | 2ª volta |
 |---|---:|---:|---:|---:|
-| Só rodas (`/odom`) | 0,14 m | 0,21 m | 0,14 m | 0,15 m |
-| EKF local (rodas + IMU) | 0,12 m | 0,19 m | 0,12 m | 0,13 m |
+| Só rodas (`/odom`) | 0,06 m | 0,13 m | 0,05 m | 0,07 m |
+| EKF local (rodas + IMU) | 0,07 m | 0,10 m | 0,07 m | 0,07 m |
 | **EKF global (+ GPS)** | **0,07 m** | **0,17 m** | 0,07 m | 0,08 m |
 
 O erro do EKF global não cresce de uma volta para a outra e fica bem abaixo da tolerância de
 chegada do desafio (0,65 m).
+
+**Rodas no centro do chassis.** As rodas ficavam em x = 0,1 m, então o robô girava em volta
+do eixo das rodas, e não da origem do `chassis`. Só que o `diff_drive_controller`, os EKFs e o
+Nav2 tratam o `chassis` como centro de giro. Medido no Gazebo: a cada meia volta parado, o
+`chassis` andava 0,20 m e o `/odom` e o `ekf_local` não percebiam (erro de 0,20 m depois de
+uma volta). As rodas foram para x = 0, e um segundo rodízio entrou na frente para o robô não
+tombar. Agora o erro depois de uma volta parado é de 3 mm. Antes da mudança, a mesma tabela dava
+rodas 0,14/0,21 m e EKF local 0,12/0,19 m (médio/máximo); com o Nav2 dirigindo, o EKF local
+chegava a 0,32 m.
+
+> **Cuidado ao comentar o URDF:** o `gazebo_ros2_control` recebe o URDF inteiro como
+> parâmetro, e o ROS lê esse texto como YAML. Um comentário com dois-pontos seguido de espaço
+> quebra a leitura: o `controller_manager` não sobe e o robô não anda. O teste
+> `test_urdf_sobrevive_ao_parametro_do_gazebo` confere isso.
 
 Conferir a árvore de TF:
 
@@ -379,3 +394,18 @@ Nav2 concluir e a distância real ficar abaixo de 0,65 m; depois de 120 s de sim
 (`tempo_max_estacao`) ele desiste e marca "tempo esgotado". Ele usa essa pose só para medir, como
 faz o avaliador; o robô navega só com o Nav2 e os EKFs. Para repetir um sorteio, troque
 `random_seed: -1` por um número no `config/arena_navegacao.yaml` e recompile.
+
+Resultado com as rodas no centro do chassis (4 sorteios, 7 voltas completas, `escala_ruido:=1.0`):
+
+| Medida | Resultado |
+|---|---|
+| Chegadas a menos de 0,65 m | 56 de 56 |
+| Distância real até a estação | média 0,28 m, máxima 0,43 m (RACK_D) |
+| Tempo de uma volta (8 estações) | 68 a 76 s de simulação |
+| Erro do EKF global durante as voltas | médio 0,07 m, máximo 0,18 m |
+| Erro do EKF local durante as voltas | médio 0,10 m, máximo 0,23 m (antes: 0,21 m e 0,32 m) |
+
+**Atenção:** com o robô parado, o EKF global segue o ruído do GPS e chegou a errar 0,23 m.
+O pior caso da conta acima (0,20 + 0,25 + 0,17) pode passar um pouco de 0,65 m; até agora
+nenhuma chegada passou de 0,43 m. A árvore da tarefa (issue 07) deve tratar o caso de o
+Nav2 terminar sem o avaliador mandar `ARRIVED`.

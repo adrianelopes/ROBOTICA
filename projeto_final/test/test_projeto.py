@@ -57,6 +57,39 @@ def test_arquivos_xml_validos():
         ET.parse(RAIZ / caminho)
 
 
+# As rodas ficam no meio do chassis (x = 0): assim o robô gira em volta da origem
+# do chassis, que é o frame base do diff_drive_controller, dos EKFs e do Nav2.
+# Com as rodas em x = 0.1, o chassis andava 0.2 m a cada meia volta parado e a
+# odometria não percebia (medido no Gazebo).
+def test_rodas_no_centro_do_chassis():
+    # Só as juntas do URDF (com type); o bloco <ros2_control> repete os nomes.
+    juntas = {j.get('name'): j for j in ET.parse(
+        RAIZ / 'models/my_robot/model.urdf.xacro').getroot().iter('joint') if j.get('type')}
+    for nome in ('left_wheel_hinge', 'right_wheel_hinge'):
+        x, y, _ = map(float, juntas[nome].find('origin').get('xyz').split())
+        assert x == 0.0, nome
+        assert abs(y) == 0.13, nome  # wheel_separation 0.26 do controllers.yaml
+
+
+# O gazebo_ros2_control passa o URDF inteiro como "--param robot_description:=...",
+# e o ROS lê esse valor como YAML. Um comentário com ": " quebra a leitura (o
+# controller_manager não sobe e o robô não anda) e um " #" cortaria o URDF.
+# Aqui o URDF gerado precisa voltar do YAML igualzinho.
+def test_urdf_sobrevive_ao_parametro_do_gazebo():
+    import pytest
+    import yaml
+    try:
+        import xacro
+        urdf = xacro.process_file(
+            str(RAIZ / 'models/my_robot/model.urdf.xacro'),
+            mappings={'odom_tf_rodas': 'false'}).toxml()
+    except Exception as erro:  # sem ROS ou sem o pacote instalado
+        pytest.skip(f'xacro indisponível: {erro}')
+    # O YAML junta as quebras de linha em espaços (inofensivo); o resto tem que ficar igual.
+    lido = yaml.safe_load(urdf)
+    assert isinstance(lido, str) and lido.split() == urdf.split()
+
+
 # ---------------- Issue 02: localização ----------------
 
 # Lê um YAML do pacote.
