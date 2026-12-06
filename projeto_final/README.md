@@ -63,7 +63,14 @@ linha de comando. O nome do robô já está lá (`challenge.robot_name: "my_robo
 de rodar. Para os testes, os perfis de `config/arena_*.yaml` mudam esse arquivo sem editá-lo
 (ver issues 03 e 04).
 
-Terminal 2, robô (insere o robô na arena já aberta e liga a localização):
+Terminal 2, **a solução inteira** (robô, localização, Nav2, desvio dos obstáculos e a árvore
+que cumpre a missão; ver a issue 09):
+
+```bash
+ros2 launch projeto_final solucao.launch.py
+```
+
+Só o robô, sem a solução (insere o robô na arena e liga a localização):
 
 ```bash
 ros2 launch projeto_final robo.launch.py
@@ -809,3 +816,114 @@ Interromper economiza tempo, e é isso que o teste confere.
 
 Resultados no Gazebo: em todas as rodadas registradas acima (issues 06 e 07), planejamento
 8 de 8, sequência 5 de 5 e replanejamento 6 de 6.
+
+## Integração e medição da pontuação (issue 09)
+
+**Um comando para a solução inteira:** `launch/solucao.launch.py` sobe o robô, a localização
+(issue 02), o Nav2 com o rastreador de obstáculos (issues 04 e 05) e a árvore da tarefa (issue
+07). A arena é do professor e abre antes, em outro terminal.
+
+```bash
+# T1: a arena (na avaliação, o arena.launch.py do professor; nos testes, a mesma configuração:)
+ros2 launch projeto_final arena_teste.launch.py perfil:=arena_tarefa.yaml
+# T2: a solução
+ros2 launch projeto_final solucao.launch.py
+```
+
+| Argumento | Padrão | O que faz |
+|---|---|---|
+| `arvore` | `bt` | `bt` (BehaviorTree.CPP) ou `py_trees` (a reserva) |
+| `rviz` | `true` | Abre o RViz com o mapa, os costmaps, o caminho e as faixas |
+| `groot` | `true` | Publica a árvore para o monitor do Groot |
+| `escala_ruido` | `1.0` | Ruído dos sensores (1.0 = o padrão realista do desafio) |
+| `fechar_no_fim` | `false` | Fecha tudo quando a prova termina (só com `arvore:=bt`) |
+
+A árvore espera sozinha o Nav2 ficar ativo e a pose do EKF existir antes de chamar o
+`/challenge04/start`: não é preciso esperar nada entre os dois terminais.
+
+### Medir várias rodadas
+
+O `medir_rodadas` faz N provas completas seguidas, sem ninguém olhando: abre a arena sem
+janela (perfil `arena_tarefa.yaml`: sorteio, obstáculos móveis, evento dinâmico e plano da
+equipe), sobe a solução, mede a folga até os obstáculos (o mesmo cálculo do `medir_colisoes`),
+espera o fim da prova, anota tudo e fecha. No fim mostra uma tabela em Markdown (pronta para
+este README) e grava `rodadas.csv` e a saída de cada launch numa pasta `resultados/rodadas_<data>`.
+
+```bash
+cd ~/ros2_ws/src
+ros2 run projeto_final medir_rodadas --ros-args -p rodadas:=5
+```
+
+- Cada rodada leva de 3 a 5 minutos. **Feche qualquer Gazebo antes:** o script recusa começar
+  com um aberto, porque fecha o Gazebo no fim de cada rodada.
+- Se a prova não começa em 3 minutos (por exemplo, a falha intermitente em que o controlador
+  das rodas não sobe e o frame `odom` não aparece), a rodada é refeita uma vez. Isso é falha ao
+  subir a simulação, não da solução, e não entra como prova ruim.
+- Outros parâmetros: `-p arvore:=py_trees` (mede a reserva), `-p headless:=false` (mostra o
+  Gazebo), `-p pasta:=<pasta>` (onde gravar).
+- Ctrl+C interrompe: as rodadas já feitas ficam no CSV.
+
+### Resultados (`medir_rodadas`, 5 rodadas seguidas)
+
+Árvore BehaviorTree.CPP, perfil `arena_tarefa.yaml` (sorteio, obstáculos móveis, evento
+dinâmico e plano da equipe), Gazebo sem janela, `escala_ruido:=1.0`:
+
+| Rodada | Semente | Fim | Tarefas | Placar | Tempo | Contatos | Folga mínima (cart_1 / cart_2 / drum_1) |
+|---|---|---|---|---|---|---|---|
+| 1 | 1242865302 | `COMPLETED` | 7 de 7 | 29,64 / 30 | 72 s | 0 | 1,44 / 0,42 / 2,34 |
+| 2 | 2025249450 | `COMPLETED` | 7 de 7 | 29,52 / 30 | 95 s | 1 | 0,00 / 0,83 / 0,48 |
+| 3 | 300821149 | `COMPLETED` | 7 de 7 | 29,51 / 30 | 98 s | 0 | 0,14 / 0,66 / 0,80 |
+| 4 | 1317134837 | `COMPLETED` | 7 de 7 | 29,64 / 30 | 72 s | 0 | 1,18 / 0,62 / 2,47 |
+| 5 | 1212047340 | `COMPLETED` | 7 de 7 | 29,44 / 30 | 112 s | 0 | 0,23 / 0,30 / 0,62 |
+
+Placar: média 29,55, mínimo 29,44, máximo 29,64. Completas: 5 de 5. O que falta para 30 é
+quase só a eficiência temporal.
+
+**Problema encontrado: o contato da rodada 2.** O cart_1 bateu no robô **parado** (0,01 m/s,
+"obstáculo veio") ao lado da PACK_A, que fica na faixa dele. Pelo log da solução:
+1. O robô chegou à PACK_A e, como ela está numa faixa, a árvore cancelou o Nav2 assim que veio
+   o `ARRIVED`. Cancelar o objetivo **para o robô ali, dentro da faixa**.
+2. Vieram três entregas na mesma PACK (T2, T4 e T7), com cerca de 1,5 s entre uma e outra (a
+   sobrecarga de ida e volta entre a árvore em C++ e as habilidades em Python).
+3. O robô ficou uns 4 s parado na faixa, e o carrinho chegou entre a T4 e a T7.
+
+O avaliador mantém o `ARRIVED` mesmo que o robô saia da estação, enquanto a próxima tarefa
+for na mesma PACK. Então o robô não precisa ficar parado para concluir as entregas.
+
+**Correções depois dessa medição:**
+- **Refúgio ao chegar numa estação de faixa:** quando vem o `ARRIVED` numa estação dentro de
+  uma faixa, o robô não para mais: segue para o refúgio mais perto fora da faixa
+  (`aproximacao.refugio`) e as tarefas da estação são concluídas enquanto ele sai.
+  (`habilidades.py` e a reserva `arvore_tarefa.py`.) No fim da prova o robô só para: depois do
+  `FINISHED` a nota está fechada, e um objetivo novo ficaria vivo no Nav2 (que seguiria
+  tentando, com erros no terminal) depois que a árvore sai.
+- **Pergunta "o Nav2 está ativo?" com prazo:** numa medição seguinte, o DDS perdeu a resposta
+  do `bt_navigator/get_state`, e a árvore ficou esperando para sempre em "Esperando a
+  navegação", com o Nav2 já ativo. Agora o `navegador.py` repete a pergunta se a resposta não
+  vier em 2 s (teste `test_navegador_pergunta_de_novo_se_a_resposta_se_perde`).
+
+### Resultados depois das correções (`medir_rodadas`, 5 rodadas seguidas)
+
+Mesma configuração da medição anterior:
+
+| Rodada | Semente | Fim | Tarefas | Placar | Tempo | Contatos | Folga mínima (cart_1 / cart_2 / drum_1) |
+|---|---|---|---|---|---|---|---|
+| 1 | 859179929 | `COMPLETED` | 7 de 7 | 29,59 / 30 | 82 s | 0 | 0,78 / 0,71 / 0,92 |
+| 2 | 909109938 | `COMPLETED` | 7 de 7 | 29,41 / 30 | 119 s | 0 | 0,94 / 0,57 / 3,14 |
+| 3 | 1766368091 | `COMPLETED` | 7 de 7 | 29,53 / 30 | 95 s | 0 | 0,34 / 0,92 / 0,61 |
+| 4 | 2029219753 | `COMPLETED` | 7 de 7 | 29,61 / 30 | 78 s | 0 | 1,50 / 0,64 / 2,74 |
+| 5 | 1983585443 | `COMPLETED` | 7 de 7 | 29,55 / 30 | 90 s | 0 | 0,89 / 0,58 / 0,36 |
+
+Placar: média 29,54, mínimo 29,41, máximo 29,61. Completas: 5 de 5. Contatos: 0. O refúgio
+foi usado na PACK_A nas rodadas 3 e 5. Todas as rodadas começaram na primeira tentativa.
+
+**Problemas ainda em aberto:**
+- **Robô travado na frente da RACK_D** (1 vez em 12 provas medidas com o `medir_rodadas`, numa medição interrompida
+  entre as duas tabelas acima): depois do evento dinâmico, o robô parou a cerca de 1 m da RACK_D,
+  na frente do painel oeste da estante, sem conseguir entrar no vão ("Failed to make
+  progress", "No valid trajectories"). A árvore repetiu a mesma ida a cada 120 s até o limite
+  de 600 s (`TIME_LIMIT`, 21,29 pontos). Como melhorar: quando uma estação não é alcançada,
+  passar para outra tarefa liberada e voltar depois, chegando por outro caminho.
+- **Falhas intermitentes do DDS ao subir a simulação** (o controlador das rodas não recebe o
+  URDF, ou o Nav2 não ativa porque uma resposta de serviço se perdeu): fechar tudo e abrir de
+  novo resolve. O `medir_rodadas` refaz sozinho uma rodada que não começa.
