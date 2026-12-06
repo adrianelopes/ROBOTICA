@@ -55,6 +55,10 @@
   <exec_depend>aws_robomaker_small_warehouse_world</exec_depend>
   <!-- arena, estações e avaliador (clonado do repositório do professor) -->
   <exec_depend>warehouse_task_challenge</exec_depend>
+  <!-- árvore da tarefa (issue 07): árvore de comportamentos e ação do Nav2 -->
+  <exec_depend>py_trees</exec_depend>
+  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>action_msgs</exec_depend>
   <!-- dirigir o robô na mão para testar -->
   <exec_depend>teleop_twist_keyboard</exec_depend>
 

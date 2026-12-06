@@ -5,7 +5,8 @@ Pacote ROS 2 Humble `projeto_final` (Gazebo Classic 11) para o desafio
 
 O pacote coloca o robô `my_robot` na arena (issue 01), o localiza no galpão (issue 02),
 traz o mapa do galpão (issue 03), navega até as estações com o Nav2 (issue 04), desvia dos
-obstáculos móveis (issue 05) e conversa com o avaliador da prova (issue 06).
+obstáculos móveis (issue 05), conversa com o avaliador da prova (issue 06) e cumpre a missão
+com uma árvore de comportamentos (issue 07).
 
 ## Preparação (uma vez)
 
@@ -26,6 +27,9 @@ Com o clone antigo, o launch para com `FileNotFoundError: ... config/challenge.y
 cd ~/ros2_ws/src/warehouse_task_challenge
 git pull
 ```
+
+A árvore da tarefa (issue 07) usa o `py_trees`, que o `rosdep` abaixo instala
+(`ros-humble-py-trees`). Sem o `rosdep`: `sudo apt install ros-humble-py-trees`.
 
 Coloque a pasta `projeto_final` em `~/ros2_ws/src` e compile:
 
@@ -599,3 +603,117 @@ Resultado no Gazebo (perfil `arena_tarefa_teleporte.yaml`, sorteio novo):
 | Evento dinâmico | PACK_A bloqueada, T6/T7 incluídas; novo plano aceito e `REPLAN_ACKNOWLEDGED` |
 | Fim | `COMPLETED`, 7 de 7 tarefas, 29,77 de 30 pontos (o que falta é só o tempo: 46 s) |
 
+## Árvore de comportamentos da tarefa (issue 07)
+
+`projeto_final/arvore_tarefa.py` cumpre a missão: planeja, navega com o Nav2, espera o
+`ARRIVED`, conclui cada tarefa e replaneja no evento dinâmico. Usa o cliente da issue 06.
+
+**Biblioteca: `py_trees`** (`ros-humble-py-trees`, a biblioteca de árvores de comportamento
+em Python mais usada no ROS 2). A árvore usa só `Sequence`, `Selector`, `Inverter` e `Retry`,
+iguais nas versões 2.2 a 2.6 (os testes rodam nas duas pontas). Falta confirmar com o
+professor se ela é aceita; se não for, só a montagem (`criar_arvore`) depende dela.
+
+```
+Prova (sequência)
+├── Missão recebida?        avaliador pronto e /challenge04/mission lida
+├── Navegação pronta?       Nav2 ativo e pose do EKF (ou o teleporte)
+├── Iniciar prova           /challenge04/start
+└── Executar (seletor reativo: reavaliado a cada tick)
+    ├── Prova terminada?
+    ├── Replanejar (só quando o plano não é da fase atual)
+    │   ├── NÃO plano em dia?
+    │   ├── Consultar tarefas          get_task
+    │   ├── Enviar plano               submit_plan (no modo automático, a ordem do avaliador)
+    │   └── Confirmar replanejamento   replan_ack, depois do evento dinâmico
+    └── Fazer próxima tarefa (sequência)
+        ├── Escolher tarefa            a primeira liberada do plano; espera se não há
+        ├── Chegar (seletor)
+        │   ├── Já chegou?             ARRIVED para a estação (2ª tarefa na mesma PACK)
+        │   ├── Ir
+        │   │   ├── Pedir navegação    navigate; espera NAVIGATION_REQUESTED
+        │   │   ├── Retry 5x: Preparar nova tentativa -> Ir até a estação (Nav2)
+        │   │   └── Esperar ARRIVED
+        │   └── Ir ao ponto exato      o Nav2 terminou sem ARRIVED: vai à própria estação
+        └── Concluir                   complete; espera TASK_COMPLETED
+```
+
+**Decisões:**
+- **Fluxo da issue:** navegar, esperar `ARRIVED`, concluir. Quem decide a chegada é o
+  avaliador (pose verdadeira), não o "chegou" do Nav2. Se o Nav2 termina e o `ARRIVED` não
+  vem em 3 s, o ramo "Ir ao ponto exato" manda o robô à própria estação (e não ao ponto de
+  aproximação). Se mesmo assim não vier, a tarefa recomeça com um `navigate` novo.
+- **Evento dinâmico com prioridade:** o ramo Replanejar vem antes da tarefa num seletor
+  reativo. Quando chega o `DYNAMIC_CHANGE`, a tarefa em andamento é interrompida (o objetivo
+  do Nav2 é cancelado), o plano é refeito da posição atual com as entregas redirecionadas e
+  T6/T7, o `replan_ack` é enviado, e a tarefa recomeça pelo plano novo. A árvore nunca manda
+  `navigate` para uma estação bloqueada (isso zera os pontos do replanejamento).
+- **Falhas do Nav2** (o que a issue 05 pediu para a árvore repetir): até 5 tentativas por
+  chegada; antes de cada nova tentativa o robô sai da faixa de obstáculos móveis (refúgio) e
+  espera 2 s; "chegou" com a pose do EKF a mais de 0,5 m do objetivo conta como falha; parado
+  numa faixa (3 s sem sair de 0,25 m, ou 8 s seguidos) cancela; 120 s por estação.
+- **Estação numa faixa** (PACK_A): assim que vem o `ARRIVED`, cancela o Nav2 e segue, em vez
+  de desacelerar até parar no caminho do carrinho. Esperando o evento dinâmico sem tarefa,
+  o robô não fica parado numa faixa.
+- **Sem bloquear:** a árvore é "tickada" a cada 0,1 s; serviços e objetivo do Nav2 (ação
+  `navigate_to_pose`, `navegador.py`) são assíncronos. Por isso não usamos o `BasicNavigator`,
+  que gira o executor por conta própria.
+- **Os dois modos do `challenge.yaml`** (plano da equipe ou ordem do avaliador) funcionam.
+
+### Testar a árvore
+
+**Com teleporte (T1 a T5 e o evento, sem Nav2)**, como a issue pede: o mesmo código, com
+`navegacao:=teleporte`, põe o robô em cada estação com `/gazebo/set_entity_state`.
+
+```bash
+# T1: arena com sorteio, evento dinâmico e plano da equipe, sem obstáculos
+ros2 launch projeto_final arena_teste.launch.py perfil:=arena_tarefa_teleporte.yaml
+# T2: só o robô
+ros2 launch projeto_final robo.launch.py
+# T3: a árvore
+ros2 run projeto_final arvore_tarefa --ros-args -p use_sim_time:=true -p navegacao:=teleporte
+```
+
+**A prova completa, com Nav2** (sorteio, obstáculos móveis, evento dinâmico e plano da equipe):
+
+```bash
+# T1: arena como na avaliação oficial
+ros2 launch projeto_final arena_teste.launch.py perfil:=arena_tarefa.yaml
+# T2: robô + localização + Nav2 + rastreador + RViz
+ros2 launch projeto_final navegacao.launch.py
+# T3 (opcional): mede a folga até os obstáculos (Ctrl+C mostra o resumo)
+ros2 run projeto_final medir_colisoes --ros-args -p use_sim_time:=true
+# T4: a árvore (chama o start, planeja e cumpre a missão)
+ros2 run projeto_final arvore_tarefa --ros-args -p use_sim_time:=true
+```
+
+No fim ela mostra cada tarefa (quando foi concluída e quantos objetivos foram mandados ao
+navegador), as recusas e o placar, e sai com 0 se a missão foi concluída. Com
+`-p mostrar_arvore:=true` imprime a árvore com o estado de cada nó a cada tick.
+
+Sem simulador, `python3 -m pytest test` roda a árvore inteira contra o avaliador do professor
+com o Gazebo de mentira: T1 a T5, evento dinâmico no meio da missão, modo automático com
+sorteio e falhas de navegação (6 recusas seguidas e um "chegou" falso). Sem o `py_trees`
+instalado esses testes são pulados.
+
+
+Resultados no Gazebo (sorteio novo em cada rodada, `escala_ruido:=1.0`):
+
+| Rodada | Fim | Tarefas | Recusas | Placar | Tempo |
+|---|---|---|---|---|---|
+| Teleporte, plano da equipe (`arena_tarefa_teleporte.yaml`) | `COMPLETED` | 7 de 7 | 0 | 29,77 / 30 | 47 s (espera o evento) |
+| Nav2, plano da equipe, obstáculos (`arena_tarefa.yaml`) | `COMPLETED` | 7 de 7 | 0 | 29,05 / 30 | 190 s |
+| Nav2, modo automático do avaliador, obstáculos | `COMPLETED` | 7 de 7 | 0 | 29,34 / 30 | 133 s |
+
+- Nas três o evento dinâmico bloqueou uma PACK: a árvore interrompeu a ida em andamento,
+  enviou o novo plano e o `replan_ack` (6 de 6 no replanejamento) e nunca mandou `navigate`
+  para a estação bloqueada. As entregas que caíram na mesma PACK foram feitas com uma
+  chegada só.
+- Na 3ª rodada o robô ficou parado numa faixa a caminho do RACK_C: a árvore cancelou, foi ao
+  refúgio e chegou na 2ª tentativa.
+- O que falta para 30 é só a eficiência temporal (3 pontos que caem com o tempo).
+
+**Ponto de atenção (navegação, issue 05):** na 3ª rodada houve 1 contato com o cart_1
+(`medir_colisoes`: "robô avançou", a 0,38 m/s, no corredor central, indo do RACK_A ao
+RACK_D). Nesse trecho a árvore só tinha mandado um objetivo ao Nav2 e não interferiu. Quem
+dirigiu foi o Nav2 com o rastreador. Na 2ª rodada não houve contato (folga mínima de 0,18 m,
+com o drum_1). Vale repetir mais rodadas e, se o contato voltar, rever o desvio local.
