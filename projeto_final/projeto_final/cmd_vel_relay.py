@@ -5,6 +5,7 @@ import rclpy
 from rclpy.node import Node
 
 
+# Nó do repasse: assina /cmd_vel e publica na entrada do diff_drive_controller.
 class CmdVelRelay(Node):
 
     def __init__(self):

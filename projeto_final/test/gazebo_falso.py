@@ -31,6 +31,9 @@ class GazeboFalso(Node):
         self.atraso = atraso
         self.falhas, self.falhar_no, self.deslocar_no = falhas, falhar_no, deslocar_no
         self.pedidos = 0
+        # ao_mover(x, y): chamado a cada pedido de teleporte, antes de o robô se mover
+        # (o robô "está a caminho" enquanto ele roda). Usado pelo teste da issue 08.
+        self.ao_mover = None
         self.xy = (0.0, 0.0)
         self.movimentos = []
         self.trava = threading.Lock()
@@ -42,6 +45,8 @@ class GazeboFalso(Node):
         if self.atraso:
             time.sleep(self.atraso)
         p = pedido.state.pose.position
+        if self.ao_mover is not None:
+            self.ao_mover(p.x, p.y)
         self.pedidos += 1
         if self.falhar_no <= self.pedidos < self.falhar_no + self.falhas:
             resposta.success = False
@@ -87,11 +92,34 @@ def argumentos_avaliador(plano_da_equipe=True, evento=True, atraso_evento=1.0,
     return args
 
 
+# Dispara o evento dinâmico do avaliador no meio da primeira ida a "estacao" (issue
+# 08): quando chega o pedido de teleporte para lá, zera o atraso do evento (o tick
+# do avaliador o dispara), espera ele sair e só então deixa o robô "chegar". Assim a
+# árvore recebe o DYNAMIC_CHANGE com o robô a caminho da estação que vai ser
+# bloqueada. Guarda em "disparos" onde estava o objetivo nessa hora.
+def evento_a_caminho_de(avaliador, estacao, disparos):
+    import math
+
+    def ao_mover(x, y):
+        alvo = avaliador.stations[estacao]
+        if disparos or math.hypot(x - alvo['x'], y - alvo['y']) > 0.6:
+            return
+        disparos.append((x, y))
+        avaliador.dynamic_event_delay_sec = 0.0
+        fim = time.monotonic() + 5.0
+        while not avaliador.dynamic_sent and time.monotonic() < fim:
+            time.sleep(0.02)
+        time.sleep(0.5)   # a árvore reage com o robô ainda a caminho
+    return ao_mover
+
+
 # Roda um cenário inteiro (avaliador + Gazebo de mentira + "alvo") e devolve um
-# dict com o resultado. "alvo": 'protocolo' (teste do cliente, issue 06) ou
-# 'arvore' (árvore da tarefa com navegacao:=teleporte, issue 07).
+# dict com o resultado. "alvo": 'protocolo' (teste do cliente, issue 06),
+# 'arvore' (árvore em py_trees, issue 07) ou 'bt' (árvore no BehaviorTree.CPP).
+# "evento_a_caminho": estação em cuja primeira ida o evento dinâmico é disparado
+# (issue 08; use com um atraso_evento grande, para o evento não vir antes).
 def rodar(alvo='protocolo', prazo=60.0, atraso_teleporte=0.0, falhas=0, falhar_no=1,
-          deslocar_no=0, **kw):
+          deslocar_no=0, evento_a_caminho=None, **kw):
     import rclpy
     from rclpy.executors import MultiThreadedExecutor
     from warehouse_task_challenge.evaluator import WarehouseEvaluator
@@ -100,6 +128,9 @@ def rodar(alvo='protocolo', prazo=60.0, atraso_teleporte=0.0, falhas=0, falhar_n
     avaliador = WarehouseEvaluator()
     gazebo = GazeboFalso(atraso=atraso_teleporte, falhas=falhas, falhar_no=falhar_no,
                          deslocar_no=deslocar_no)
+    disparos = []
+    if evento_a_caminho:
+        gazebo.ao_mover = evento_a_caminho_de(avaliador, evento_a_caminho, disparos)
     executor = MultiThreadedExecutor()
     executor.add_node(avaliador)
     executor.add_node(gazebo)
@@ -169,6 +200,8 @@ def rodar(alvo='protocolo', prazo=60.0, atraso_teleporte=0.0, falhas=0, falhar_n
         'dinamico': estado.dinamico is not None, 'placar': estado.placar_final,
         'rejeicoes': [e.get('reason') for e in estado.rejeicoes],
         'movimentos': len(gazebo.movimentos),
+        'evento_a_caminho': bool(disparos),
+        'bloqueada': avaliador.dynamic_blocked_station if avaliador.dynamic_sent else None,
     }
     saida.update(extra())
     return saida

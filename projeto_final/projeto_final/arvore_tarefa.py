@@ -62,7 +62,7 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
 from . import missao as m
-from .aproximacao import ponto_de_aproximacao
+from .aproximacao import FOLGA_FAIXA, ponto_de_aproximacao
 
 # Chegadas por estação antes de desistir e recomeçar a tarefa pelo navigate.
 TENTATIVAS = 5
@@ -98,6 +98,7 @@ class Contexto:
         self.tentativa = 0            # tentativas de chegada na rodada atual (navigate)
         self.idas = {}                # tarefa -> objetivos mandados ao navegador, ao todo
 
+    # Estado da prova, montado com os eventos do avaliador.
     @property
     def estado(self):
         return self.cliente.estado
@@ -119,6 +120,17 @@ class Contexto:
     def posicao(self):
         pose = self.nav.pose()
         return pose if pose is not None else self.cliente.xy('HOME')
+
+    # Se o robô está a menos de FOLGA_FAIXA de uma faixa de obstáculos móveis, manda-o
+    # ao refúgio mais perto, fora dela, e devolve o ponto. Senão (ou sem refúgio), None.
+    def ir_ao_refugio(self):
+        pose = self.nav.pose()
+        if pose is None or not self.nav.na_faixa(*pose, FOLGA_FAIXA):
+            return None
+        ponto = self.nav.refugio(*pose)
+        if ponto is not None:
+            self.nav.ir(*ponto)
+        return ponto
 
 
 # Nó base: guarda o contexto.
@@ -240,6 +252,7 @@ class ConsultarTarefas(Acao):
         return Status.SUCCESS
 
 
+# Envia o plano: a ordem ótima das tarefas pendentes (modo da equipe) ou a do avaliador.
 class EnviarPlano(Comando):
 
     tipos = ('PLAN_ACCEPTED', 'PLAN_INVALID', 'PLAN_REJECTED', 'PLAN_SUBMISSION_IGNORED')
@@ -278,6 +291,7 @@ class EnviarPlano(Comando):
         return Status.SUCCESS
 
 
+# Confirma o replanejamento (replan_ack) depois do evento dinâmico.
 class ConfirmarReplanejamento(Comando):
 
     tipos = ('REPLAN_ACKNOWLEDGED', 'REPLAN_ACK_REJECTED', 'REPLAN_ACK_NOT_REQUIRED')
@@ -303,6 +317,7 @@ class ConfirmarReplanejamento(Comando):
             self.ctx.log.error(f'Replanejamento: {m.descrever(evento)}')
         return self.concluir()
 
+    # Marca o plano da fase atual como em dia (e o replanejamento como feito).
     def concluir(self):
         self.ctx.fase_planejada = self.fase
         if self.fase == 'DYNAMIC':
@@ -354,6 +369,7 @@ class EscolherTarefa(Acao):
             self.ctx.nav.cancelar()
 
 
+# Pede ao avaliador para acompanhar a chegada à estação da tarefa (navigate).
 class PedirNavegacao(Comando):
 
     tipos = ('NAVIGATION_REQUESTED', 'NAVIGATION_REJECTED')
@@ -424,6 +440,7 @@ class PrepararNovaTentativa(Acao):
             self.ctx.nav.cancelar()
 
 
+# Leva o robô à estação (ponto de aproximação ou exato) e trata as falhas do navegador.
 class IrAteEstacao(Acao):
 
     def __init__(self, nome, ctx, exato=False):
@@ -453,9 +470,18 @@ class IrAteEstacao(Acao):
         if ctx.estado.finalizada:
             return Status.FAILURE
         if ctx.estado.chegou_em(self.estacao) and (self.na_faixa or self.exato):
-            # O avaliador já marcou a chegada: não espera parar numa faixa.
-            ctx.log.info(f'{self.estacao}: ARRIVED recebido; segue sem parar.')
-            ctx.nav.cancelar()
+            # O avaliador já marcou a chegada e a mantém mesmo que o robô saia dali
+            # (enquanto a próxima tarefa for nesta estação). Numa faixa o robô não
+            # para: vai para o refúgio e as tarefas são concluídas enquanto ele sai.
+            # Parar aqui deixou o robô no caminho do carrinho durante três entregas
+            # seguidas na PACK_A, e ele foi atingido (issue 09).
+            ponto = ctx.ir_ao_refugio() if self.na_faixa else None
+            if ponto is None:
+                ctx.nav.cancelar()
+                ctx.log.info(f'{self.estacao}: ARRIVED recebido; parando.')
+            else:
+                ctx.log.info(f'{self.estacao}: ARRIVED recebido; saindo da faixa para '
+                             f'({ponto[0]:.2f}, {ponto[1]:.2f}).')
             return Status.SUCCESS
         if agora - ctx.inicio_tarefa > ctx.tempo_max_estacao:
             ctx.log.warning(f'{self.estacao}: tempo esgotado ({ctx.tempo_max_estacao:.0f} s).')
@@ -492,6 +518,7 @@ class IrAteEstacao(Acao):
             self.ctx.nav.cancelar()
 
 
+# Espera o ARRIVED do avaliador depois de o robô chegar (até ESPERA_ARRIVED s).
 class EsperarChegada(Acao):
 
     def initialise(self):
@@ -507,6 +534,7 @@ class EsperarChegada(Acao):
         return Status.RUNNING
 
 
+# Conclui a tarefa (complete) e espera o TASK_COMPLETED.
 class Concluir(Comando):
 
     tipos = ('TASK_COMPLETED', 'TASK_REJECTED')
@@ -538,10 +566,12 @@ class Concluir(Comando):
 
 # ---------------- Montagem ----------------
 
+# Monta a árvore da tarefa (a mesma do desenho no topo do arquivo).
 def criar_arvore(ctx):
     S, Sel = py_trees.composites.Sequence, py_trees.composites.Selector
     estado = ctx.estado
 
+    # Já veio o ARRIVED para a estação da tarefa atual?
     def estacao_atual_chegou():
         return ctx.tarefa is not None and estado.chegou_em(ctx.tarefa['station'])
 
@@ -665,6 +695,8 @@ class NoArvore(Node):
             print(py_trees.display.unicode_tree(self.arvore.root, show_status=True))
         if self.ctx.estado.finalizada:
             self.terminou = True
+            # Só para o robô: depois do FINISHED a nota está fechada, e um objetivo novo
+            # (ex.: o refúgio) ficaria vivo no Nav2 depois que este nó sai.
             self.ctx.nav.cancelar()
             print(resumo(self.ctx), flush=True)
 

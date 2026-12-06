@@ -38,6 +38,7 @@ def nome_curto(nome):
     return nome.replace('challenge04_dynamic_', '')
 
 
+# Nó que mede a folga entre o robô e cada obstáculo móvel (só para avaliar).
 class MedirColisoes(Node):
 
     # Lê os obstáculos do JSON do professor e assina o /gazebo/model_states.
