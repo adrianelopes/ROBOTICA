@@ -685,8 +685,9 @@ class NoArvore(Node):
             print(py_trees.display.unicode_tree(self.arvore.root, show_status=True))
         if self.ctx.estado.finalizada:
             self.terminou = True
-            if self.ctx.ir_ao_refugio() is None:   # não termina parado numa faixa
-                self.ctx.nav.cancelar()
+            # Só para o robô: depois do FINISHED a nota está fechada, e um objetivo novo
+            # (ex.: o refúgio) ficaria vivo no Nav2 depois que este nó sai.
+            self.ctx.nav.cancelar()
             print(resumo(self.ctx), flush=True)
 
 

@@ -893,8 +893,10 @@ for na mesma PACK. Então o robô não precisa ficar parado para concluir as ent
 **Correções depois dessa medição:**
 - **Refúgio ao chegar numa estação de faixa:** quando vem o `ARRIVED` numa estação dentro de
   uma faixa, o robô não para mais: segue para o refúgio mais perto fora da faixa
-  (`aproximacao.refugio`) e as tarefas da estação são concluídas enquanto ele sai. No fim da
-  prova, também não para dentro de uma faixa. (`habilidades.py` e a reserva `arvore_tarefa.py`.)
+  (`aproximacao.refugio`) e as tarefas da estação são concluídas enquanto ele sai.
+  (`habilidades.py` e a reserva `arvore_tarefa.py`.) No fim da prova o robô só para: depois do
+  `FINISHED` a nota está fechada, e um objetivo novo ficaria vivo no Nav2 (que seguiria
+  tentando, com erros no terminal) depois que a árvore sai.
 - **Pergunta "o Nav2 está ativo?" com prazo:** numa medição seguinte, o DDS perdeu a resposta
   do `bt_navigator/get_state`, e a árvore ficou esperando para sempre em "Esperando a
   navegação", com o Nav2 já ativo. Agora o `navegador.py` repete a pergunta se a resposta não

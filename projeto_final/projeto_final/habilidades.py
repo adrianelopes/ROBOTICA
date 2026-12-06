@@ -722,8 +722,9 @@ class ServidorHabilidades(Node):
         agora = time.monotonic()
         if self.fim_em is None:
             self.fim_em = agora
-            if self.ctx.ir_ao_refugio() is None:   # não termina parado numa faixa
-                self.ctx.nav.cancelar()
+            # Só para o robô: depois do FINISHED a nota está fechada, e um objetivo novo
+            # (ex.: o refúgio) ficaria vivo no Nav2 depois que este nó sai.
+            self.ctx.nav.cancelar()
             print(resumo(self.ctx), flush=True)
         elif agora - self.fim_em > 2.0:
             self.terminou = True
