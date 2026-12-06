@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Árvore de comportamentos da tarefa (issue 07), no formato do BehaviorTree.CPP v3:
+  abre no Groot (editor) e é monitorada ao vivo por ele (arvore_bt com groot:=true).
+
+  Quem executa a árvore é o nó C++ arvore_bt (src/arvore_bt.cpp). Cada folha é
+  uma habilidade do nó Python habilidades_tarefa (projeto_final/habilidades.py):
+  - Ações (o que demora): pedidas pela ação /tarefa/habilidade. Enquanto rodam
+    a folha fica RUNNING; se a árvore a interrompe, o objetivo é cancelado.
+  - Condições (Prova terminada?, Plano em dia?, Já chegou?): perguntadas pelo
+    serviço /tarefa/condicao a cada tick.
+
+  Controles (equivalentes aos da versão em py_trees, arvore_tarefa.py):
+  - Sequence: continua do filho que estava RUNNING; se um falha, recomeça.
+  - Fallback: tenta os filhos em ordem até um dar certo.
+  - ReactiveFallback / ReactiveSequence: reavaliam todos os filhos a cada tick.
+    É assim que o evento dinâmico interrompe a tarefa em andamento: "Replanejar"
+    vem antes de "Fazer próxima tarefa" e, quando o plano deixa de estar em dia,
+    a tarefa é interrompida (o objetivo do Nav2 é cancelado).
+  - RetryUntilSuccessful: até 5 tentativas de chegada por navigate.
+-->
+<root main_tree_to_execute="Prova">
+  <BehaviorTree ID="Prova">
+    <Sequence name="Prova">
+      <EsperarMissao name="Missão recebida?"/>
+      <EsperarNavegacao name="Navegação pronta?"/>
+      <IniciarProva name="Iniciar prova"/>
+      <ReactiveFallback name="Executar">
+        <ProvaTerminada name="Prova terminada?"/>
+        <ReactiveSequence name="Replanejar">
+          <Inverter name="NÃO plano em dia?">
+            <PlanoEmDia name="Plano em dia?"/>
+          </Inverter>
+          <Sequence name="Refazer plano">
+            <ConsultarTarefas name="Consultar tarefas"/>
+            <EnviarPlano name="Enviar plano"/>
+            <ConfirmarReplanejamento name="Confirmar replanejamento"/>
+          </Sequence>
+        </ReactiveSequence>
+        <Sequence name="Fazer próxima tarefa">
+          <EscolherTarefa name="Escolher tarefa"/>
+          <Fallback name="Chegar">
+            <JaChegou name="Já chegou?"/>
+            <Sequence name="Ir">
+              <PedirNavegacao name="Pedir navegação"/>
+              <RetryUntilSuccessful name="Até 5 tentativas" num_attempts="5">
+                <Sequence name="Tentativa">
+                  <PrepararNovaTentativa name="Preparar nova tentativa"/>
+                  <IrAteEstacao name="Ir até a estação"/>
+                </Sequence>
+              </RetryUntilSuccessful>
+              <EsperarChegada name="Esperar ARRIVED"/>
+            </Sequence>
+            <Sequence name="Ir ao ponto exato">
+              <IrAteEstacaoExato name="Ir até a estação (exato)"/>
+              <EsperarChegada name="Esperar ARRIVED (exato)"/>
+            </Sequence>
+          </Fallback>
+          <Concluir name="Concluir"/>
+        </Sequence>
+      </ReactiveFallback>
+    </Sequence>
+  </BehaviorTree>
+
+  <!-- Modelos das folhas, para o Groot abrir e editar o arquivo. -->
+  <TreeNodesModel>
+    <Action ID="EsperarMissao"/>
+    <Action ID="EsperarNavegacao"/>
+    <Action ID="IniciarProva"/>
+    <Action ID="ConsultarTarefas"/>
+    <Action ID="EnviarPlano"/>
+    <Action ID="ConfirmarReplanejamento"/>
+    <Action ID="EscolherTarefa"/>
+    <Action ID="PedirNavegacao"/>
+    <Action ID="PrepararNovaTentativa"/>
+    <Action ID="IrAteEstacao"/>
+    <Action ID="IrAteEstacaoExato"/>
+    <Action ID="EsperarChegada"/>
+    <Action ID="Concluir"/>
+    <Condition ID="ProvaTerminada"/>
+    <Condition ID="PlanoEmDia"/>
+    <Condition ID="JaChegou"/>
+  </TreeNodesModel>
+</root>
