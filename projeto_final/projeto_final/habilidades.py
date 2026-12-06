@@ -38,7 +38,7 @@ from rclpy.node import Node
 from rclpy.task import Future
 
 from . import missao as m
-from .aproximacao import ponto_de_aproximacao
+from .aproximacao import FOLGA_FAIXA, ponto_de_aproximacao
 
 SUCCESS, FAILURE, RUNNING, INVALID = 'SUCCESS', 'FAILURE', 'RUNNING', 'INVALID'
 
@@ -93,6 +93,17 @@ class Contexto:
     def posicao(self):
         pose = self.nav.pose()
         return pose if pose is not None else self.cliente.xy('HOME')
+
+    # Se o robô está a menos de FOLGA_FAIXA de uma faixa de obstáculos móveis, manda-o
+    # ao refúgio mais perto, fora dela, e devolve o ponto. Senão (ou sem refúgio), None.
+    def ir_ao_refugio(self):
+        pose = self.nav.pose()
+        if pose is None or not self.nav.na_faixa(*pose, FOLGA_FAIXA):
+            return None
+        ponto = self.nav.refugio(*pose)
+        if ponto is not None:
+            self.nav.ir(*ponto)
+        return ponto
 
 
 # ---------------- Condições ----------------
@@ -443,9 +454,18 @@ class IrAteEstacao(Habilidade):
         if ctx.estado.finalizada:
             return FAILURE
         if ctx.estado.chegou_em(self.estacao) and (self.na_faixa or self.exato):
-            # O avaliador já marcou a chegada: não espera parar numa faixa.
-            ctx.log.info(f'{self.estacao}: ARRIVED recebido; segue sem parar.')
-            ctx.nav.cancelar()
+            # O avaliador já marcou a chegada e a mantém mesmo que o robô saia dali
+            # (enquanto a próxima tarefa for nesta estação). Numa faixa o robô não
+            # para: vai para o refúgio e as tarefas são concluídas enquanto ele sai.
+            # Parar aqui deixou o robô no caminho do carrinho durante três entregas
+            # seguidas na PACK_A, e ele foi atingido (issue 09).
+            ponto = ctx.ir_ao_refugio() if self.na_faixa else None
+            if ponto is None:
+                ctx.nav.cancelar()
+                ctx.log.info(f'{self.estacao}: ARRIVED recebido; parando.')
+            else:
+                ctx.log.info(f'{self.estacao}: ARRIVED recebido; saindo da faixa para '
+                             f'({ponto[0]:.2f}, {ponto[1]:.2f}).')
             return SUCCESS
         if agora - ctx.inicio_tarefa > ctx.tempo_max_estacao:
             ctx.log.warning(f'{self.estacao}: tempo esgotado ({ctx.tempo_max_estacao:.0f} s).')
@@ -702,7 +722,8 @@ class ServidorHabilidades(Node):
         agora = time.monotonic()
         if self.fim_em is None:
             self.fim_em = agora
-            self.ctx.nav.cancelar()
+            if self.ctx.ir_ao_refugio() is None:   # não termina parado numa faixa
+                self.ctx.nav.cancelar()
             print(resumo(self.ctx), flush=True)
         elif agora - self.fim_em > 2.0:
             self.terminou = True
