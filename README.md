@@ -27,22 +27,20 @@ os obstáculos**. Detalhes em [Resultados](#resultados).
 
 ## Vídeo de uma execução de sucesso
 
-<!-- Colocar aqui o link do vídeo (drive ou YouTube). -->
-**Vídeo:** _a inserir_
+**Vídeo:** [execução da prova completa (Google Drive)](https://drive.google.com/file/d/16rsCTNUnksyJBN5ebSnPPvWTCcPMUxLH/view)
 
-<!-- Preencher com o placar mostrado no fim do vídeo (terminal do solucao.launch.py). -->
 Pontuação da execução do vídeo:
 
 | Critério | Pontos |
 |---|---|
-| Planejamento e dependências | _ / 8 |
-| Eficiência da sequência | _ / 5 |
-| Execução das operações | _ / 8 |
-| Replanejamento dinâmico | _ / 6 |
-| Eficiência temporal | _ / 3 |
-| **Total** | **_ / 30** |
+| Planejamento e dependências | 8 / 8 |
+| Eficiência da sequência | 5 / 5 |
+| Execução das operações | 8 / 8 |
+| Replanejamento dinâmico | 6 / 6 |
+| Eficiência temporal | 2,15 / 3 |
+| **Total** | **29,15 / 30** |
 
-Configuração da execução: _a inserir_ (semente, tempo de prova, perfil da arena).
+Tempo de prova: 170,49 s. 
 
 ## Estrutura do repositório
 
