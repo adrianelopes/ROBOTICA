@@ -1,5 +1,5 @@
 # Sobe a localização do robô: prepara IMU e GPS e liga os dois EKFs (issue 02).
-#
+
 # Escolha: este launch fica separado do robo.launch.py para cada parte do
 # projeto poder ligar só o que precisa. O robo.launch.py já inclui este aqui.
 # Com ekf_global:=false sobe só o filtro local (odom -> chassis), deixando o

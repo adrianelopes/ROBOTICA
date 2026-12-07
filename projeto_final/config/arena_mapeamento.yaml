@@ -1,9 +1,6 @@
 # Mudanças na arena do professor para MAPEAR o galpão (issue 03).
-#
-# Escolha: o professor pede que a arena seja configurada pelo challenge.yaml,
-# e não pela linha de comando. Em vez de editar o arquivo dele (a mudança não
-# iria para o nosso Git e é fácil esquecer ligada no dia da prova), guardamos
-# aqui só o que muda. O arena_mapeamento.launch.py junta este arquivo com o
+
+# Em vez de editar o arquivo, guardamos aqui só o que muda. O arena_mapeamento.launch.py junta este arquivo com o
 # challenge.yaml original. Segue o perfil "Mapeamento" do README do desafio.
 
 simulation:

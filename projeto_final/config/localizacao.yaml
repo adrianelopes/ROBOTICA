@@ -1,6 +1,4 @@
 # Parâmetros dos nós que preparam os sensores para os EKFs (issue 02).
-#
-# Escolha: valores em arquivo (e não espalhados no launch) para a equipe ajustar num lugar só. O escala_ruido vem do launch, igual ao do xacro.
 
 # IMU: soma ruído na orientação e republica em /imu/data.
 imu_orientacao:

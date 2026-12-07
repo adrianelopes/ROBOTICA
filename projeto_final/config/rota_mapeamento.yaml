@@ -1,13 +1,6 @@
 # Rota que o percurso_teste segue para mapear o galpão (issue 03).
-#
-# Escolha: rota automática em vez de teleop, para qualquer pessoa da equipe
-# gerar o mesmo mapa. O motorista usa a pose verdadeira só para decidir por
-# onde andar; quem monta o mapa é o SLAM, com o lidar e o odom.
-# Cuidados da rota:
-# - o lidar só vê 180 graus à frente, então os corredores são percorridos nos
-#   dois sentidos para enxergar todas as paredes;
-# - a rota volta a lugares já vistos (HOME), para o SLAM fechar o laço e
-#   corrigir a deriva;
+
+# Escolha: rota automática em vez de teleop. O motorista usa a pose verdadeira só para decidir por onde andar; quem monta o mapa é o SLAM, com o lidar e o odom.
 # - fica em x <= 1,8 m: mais à direita estão as estantes, que o lidar vê só
 #   pelos painéis (6 cm de espessura, nas pontas e no meio de cada estante), e o
 #   robô poderia bater nelas;

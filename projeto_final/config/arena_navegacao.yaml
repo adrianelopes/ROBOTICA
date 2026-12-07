@@ -1,8 +1,7 @@
-# Mudanças na arena do professor para TESTAR A NAVEGAÇÃO (issue 04).
-#
+# Mudanças na arena para TESTAR A NAVEGAÇÃO (issue 04).
+
 # Usado pelo arena_teste.launch.py, que junta este arquivo com o
-# challenge.yaml original (o professor pede configuração por YAML, não pela
-# linha de comando). Para os obstáculos móveis (issue 05), use o
+# challenge.yaml original. Para os obstáculos móveis (issue 05), use o
 # perfil arena_obstaculos.yaml.
 
 simulation:

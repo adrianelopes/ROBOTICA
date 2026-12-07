@@ -1,20 +1,23 @@
 # Localização com dois filtros de Kalman (robot_localization), issue 02.
-#
-# Escolha: cada ligação da árvore de TF tem UM dono só.
+
 #   map --(ekf_global: rodas + IMU + GPS)--> odom --(ekf_local: rodas + IMU)--> chassis
+
 # - ekf_local: movimento suave e contínuo, sem saltos (bom para o controle e o
 #   costmap local do Nav2). Não usa GPS, então deriva devagar com o tempo.
+
 # - ekf_global: junta o GPS, que não deriva, e publica a correção map -> odom.
+
 #   Como a origem do GPS é o (0, 0) do mundo, o map fica alinhado com o world.
+
 # O diff_drive_controller continua publicando /odom (rodas), mas sem a TF.
-#
+
 # Ordem das 15 posições de cada *_config:
 #   x, y, z,  roll, pitch, yaw,  vx, vy, vz,  vroll, vpitch, vyaw,  ax, ay, az
 
 # Filtro local: publica odom -> chassis e o tópico /odometry/filtered.
 ekf_local:
   ros__parameters:
-    use_sim_time: true
+    use_sim_time: true 
     frequency: 30.0          # Hz
     two_d_mode: true         # robô no chão: só x, y, yaw e as velocidades no plano
     publish_tf: true
@@ -61,7 +64,7 @@ ekf_global:
     base_link_frame: chassis
     world_frame: map         # estima a pose no map e publica a correção map -> odom
 
-    # Mesmas entradas do filtro local...
+    # Mesmas entradas do filtro local
     odom0: /odom
     odom0_config: [false, false, false,
                    false, false, false,
@@ -83,7 +86,7 @@ ekf_global:
     imu0_relative: false
     imu0_remove_gravitational_acceleration: false
 
-    # ...mais o GPS: só x e y, já convertidos para o map pelo nó gps_pose.
+    # GPS: só x e y, já convertidos para o map pelo nó gps_pose.
     pose0: /gps/pose
     pose0_config: [true,  true,  false,
                    false, false, false,

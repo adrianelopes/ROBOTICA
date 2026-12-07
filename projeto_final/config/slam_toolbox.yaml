@@ -1,19 +1,16 @@
 # Mapeamento do galpão com o slam_toolbox (modo online assíncrono), issue 03.
-#
-# Escolha: reaproveitamos a configuração da prática 05_02, que a equipe já
-# ajustou para o my_robot (frame chassis, alcance do lidar 0,12 a 10 m).
-# Os parâmetros marcados com "<- ajustado" mudaram em relação ao original do
-# repositório SteveMacenski/slam_toolbox (branch humble).
-#
+
+# Configuração da prática 05_02, (frame chassis, alcance do lidar 0,12 a 10 m).
+# Os parâmetros marcados com "ajustado" mudaram em relação ao original do repositório SteveMacenski/slam_toolbox (branch humble).
+
 # Árvore de TF durante o mapeamento:
 #   map -> odom           slam_toolbox (corrige a deriva enquanto monta o mapa)
 #   odom -> chassis       ekf_local da issue 02 (rodas + IMU)
 #   chassis -> lidar_link robot_state_publisher (URDF)
 # Por isso o robô sobe com ekf_global:=false: o map fica livre para o SLAM.
-#
-# Alinhamento com o world: o slam_toolbox põe a origem do map onde o robô
-# começa. O robô nasce em HOME (0, 0) com yaw 0, então o map nasce igual ao
-# world, que é o frame das coordenadas das estações.
+
+# Alinhamento com o world: o slam_toolbox põe a origem do map onde o robô começa.
+# O robô nasce em HOME (0, 0) com yaw 0, então o map nasce igual ao world, que é o frame das coordenadas das estações.
 
 slam_toolbox:
   ros__parameters:
@@ -38,11 +35,11 @@ slam_toolbox:
     debug_logging: false
     throttle_scans: 1
     transform_publish_period: 0.02  # publica map -> odom a 50 Hz
-    map_update_interval: 2.0        # <- ajustado: atualiza o /map a cada 2 s (original 5 s)
+    map_update_interval: 2.0        # ajustado: atualiza o /map a cada 2 s (original 5 s)
     resolution: 0.05                # 5 cm por célula
     restamp_tf: false
-    min_laser_range: 0.12           # <- ajustado: alcance mínimo do lidar (sensores.xacro)
-    max_laser_range: 10.0           # <- ajustado: alcance máximo do lidar (sensores.xacro)
+    min_laser_range: 0.12           # ajustado: alcance mínimo do lidar (sensores.xacro)
+    max_laser_range: 10.0           # ajustado: alcance máximo do lidar (sensores.xacro)
     minimum_time_interval: 0.5
     transform_timeout: 0.2
     tf_buffer_duration: 30.
@@ -52,8 +49,8 @@ slam_toolbox:
     # General Parameters
     use_scan_matching: true
     use_scan_barycenter: true
-    minimum_travel_distance: 0.3    # <- ajustado: nova varredura a cada 30 cm
-    minimum_travel_heading: 0.3     # <- ajustado: ... ou a cada ~17 graus de giro
+    minimum_travel_distance: 0.3    # ajustado: nova varredura a cada 30 cm
+    minimum_travel_heading: 0.3     # ajustado: ou a cada ~17 graus de giro
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 10.0
     link_match_minimum_response_fine: 0.1

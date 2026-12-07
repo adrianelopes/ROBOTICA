@@ -1,7 +1,7 @@
-# Abre a arena do professor no perfil de mapeamento (issue 03).
+# Abre a arena no perfil de mapeamento (issue 03).
 #
 # Atalho para: ros2 launch projeto_final arena_teste.launch.py perfil:=arena_mapeamento.yaml
-# A junção do challenge.yaml do professor com o nosso config/arena_mapeamento.yaml
+# A junção do challenge.yaml com o config/arena_mapeamento.yaml
 # fica no arena_teste.launch.py (issue 04), usado também pela navegação.
 
 import os

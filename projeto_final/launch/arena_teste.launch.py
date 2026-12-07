@@ -1,5 +1,5 @@
-# Abre a arena do professor com um perfil de configuração nosso (issues 03 e 04).
-#
+# Abre a arena com um perfil de configuração (issues 03 e 04).
+
 # Escolha: lemos o challenge.yaml original do warehouse_task_challenge,
 # aplicamos por cima as mudanças de um YAML nosso (o "perfil", em config/) e
 # abrimos o arena.launch.py dele com esse arquivo combinado (config_file:=).
