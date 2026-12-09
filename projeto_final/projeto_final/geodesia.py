@@ -1,6 +1,6 @@
 # Conversão de (latitude, longitude, altitude) do GPS para metros (trazido da 05_01).
-#
-# Escolha: o galpão da AWS não tem <spherical_coordinates>, então o Gazebo
+
+# O galpão da AWS não tem <spherical_coordinates>, então o Gazebo
 # coloca o ponto (0, 0) do mundo em latitude 0, longitude 0. Usamos essa mesma
 # origem fixa aqui, assim o (x, y) do GPS cai direto no frame do mundo, que é o
 # frame das estações do desafio.

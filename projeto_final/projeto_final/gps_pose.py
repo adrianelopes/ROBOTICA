@@ -1,5 +1,5 @@
 # Nó que transforma o GPS em uma posição (x, y) no frame map para o EKF global.
-#
+
 # Escolha: em vez do navsat_transform do robot_localization, usamos a conversão
 # que a equipe já fez na 05_01, com a origem FIXA em latitude 0, longitude 0.
 # É exatamente o (0, 0) do mundo do Gazebo (o galpão não tem

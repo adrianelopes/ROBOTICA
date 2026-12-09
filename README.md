@@ -27,7 +27,7 @@ os obstáculos**. Detalhes em [Resultados](#resultados).
 
 ## Vídeo de uma execução de sucesso
 
-**Vídeo:** [execução da prova completa (Google Drive)](https://drive.google.com/file/d/16rsCTNUnksyJBN5ebSnPPvWTCcPMUxLH/view)
+**Vídeo:** [execução da prova completa (Google Drive)](https://drive.google.com/file/d/1C84WYRghysrZnrYQkwWcnqDfnbveJx2M/view)
 
 Pontuação da execução do vídeo:
 
@@ -175,6 +175,15 @@ sensores com ruído ──> EKFs (map -> odom -> chassis) ──┐
 | Árvore | Planeja, navega, espera a chegada, conclui e replaneja no evento dinâmico | [Árvore de comportamentos da tarefa](projeto_final/README.md#árvore-de-comportamentos-da-tarefa-issue-07) |
 | Plano | Ordem ótima das tarefas com as dependências; replanejamento sem nunca pedir a estação bloqueada | [Ordem ótima e replanejamento](projeto_final/README.md#ordem-ótima-e-replanejamento-issue-08) |
 | Integração | Um launch para tudo e a medição de várias provas | [Integração e medição da pontuação](projeto_final/README.md#integração-e-medição-da-pontuação-issue-09) |
+
+### Árvore de comportamentos da tarefa
+
+Desenho da árvore (`projeto_final_bt/arvores/arvore_tarefa.xml`) exportado pelo Groot 1.
+**A:** são ações, **C:** são condições; os demais nós são de controle (Sequence, Fallback,
+ReactiveFallback, Inverter, RetryUntilSuccessful). Versão em vetor:
+[`arvore_tarefa.svg`](projeto_final_bt/arvores/arvore_tarefa.svg).
+
+![Árvore de comportamentos da tarefa](projeto_final_bt/arvores/arvore_tarefa.png)
 
 ## Resultados
 
